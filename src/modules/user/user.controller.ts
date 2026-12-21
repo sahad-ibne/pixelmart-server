@@ -1,10 +1,15 @@
+import { NextFunction, Request, Response } from "express";
 import { UserService } from "./user.service.js";
 
-const getAllUsers = (req, res) => {
-  res.status(200).json({
-    success: true,
-    data: UserService.getAllUsers(),
-  });
+const getAllUsers = (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.status(200).json({
+      success: true,
+      data: UserService.getAllUsers(),
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 export const UserController = {

@@ -1,19 +1,22 @@
-import express from "express";
+import express, { Application, NextFunction, Request, Response } from "express";
 import cors from "cors";
-import { UserController } from "./modules/user/user.controller.js";
+import router from "./routes/index.js";
+import globalErrorHandler from "./middlewares/globalErrorHandler.js";
 
-const app = express();
+const app: Application = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.get("/users", UserController.getAllUsers);
+app.use("/api/v1", router);
 
-app.get("/", (req, res) => {
+app.get("/", (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
     message: "Express TypeScript API is running",
   });
 });
+
+app.use(globalErrorHandler);
 
 export default app;
