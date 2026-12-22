@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { ProductService } from "./product.service.js";
+import { ProductService, ProductQueryParams } from "./product.service.js";
 
 const PERMITTED_FILE_TYPES = [
   "zip",
@@ -144,6 +144,67 @@ const createProduct = async (
   }
 };
 
+const getAllProducts = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const query: ProductQueryParams = {
+      search:
+        typeof req.query.search === "string" ? req.query.search : undefined,
+      category:
+        typeof req.query.category === "string" ? req.query.category : undefined,
+      creatorEmail:
+        typeof req.query.creatorEmail === "string"
+          ? req.query.creatorEmail
+          : undefined,
+      status:
+        req.query.status === "Pending" ||
+        req.query.status === "Approved" ||
+        req.query.status === "Rejected"
+          ? req.query.status
+          : undefined,
+    };
+
+    const data = await ProductService.getAllProducts(query);
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getProductById = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const data = await ProductService.getProductById(id);
+
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const ProductController = {
   createProduct,
+  getAllProducts,
+  getProductById,
 };
