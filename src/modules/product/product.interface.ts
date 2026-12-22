@@ -14,6 +14,9 @@ export interface IProduct {
   fileType: string;
   fileSize: number;
   status: ProductStatus;
+  averageRating?: number;
+  ratingCount?: number;
+  salesCount?: number;
   sellerId?: string;
   creatorName: string;
   creatorEmail: string;

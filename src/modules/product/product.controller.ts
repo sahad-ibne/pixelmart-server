@@ -134,13 +134,13 @@ const createProduct = async (
       creatorEmail: creatorEmail.trim().toLowerCase(),
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Product submitted for review with Pending status.",
       data,
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
@@ -150,6 +150,12 @@ const getAllProducts = async (
   next: NextFunction,
 ) => {
   try {
+    const toOptionalNumber = (value: unknown) => {
+      if (typeof value !== "string" || value.trim() === "") return undefined;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    };
+
     const query: ProductQueryParams = {
       search:
         typeof req.query.search === "string" ? req.query.search : undefined,
@@ -159,22 +165,32 @@ const getAllProducts = async (
         typeof req.query.creatorEmail === "string"
           ? req.query.creatorEmail
           : undefined,
-      status:
-        req.query.status === "Pending" ||
-        req.query.status === "Approved" ||
-        req.query.status === "Rejected"
-          ? req.query.status
+      minPrice: toOptionalNumber(req.query.minPrice),
+      maxPrice: toOptionalNumber(req.query.maxPrice),
+      minRating: toOptionalNumber(req.query.rating),
+      fileType:
+        typeof req.query.fileType === "string"
+          ? req.query.fileType
           : undefined,
+      sort:
+        req.query.sort === "price-low" ||
+        req.query.sort === "price-high" ||
+        req.query.sort === "recent" ||
+        req.query.sort === "popular"
+          ? req.query.sort
+          : "recent",
+      page: toOptionalNumber(req.query.page),
+      limit: toOptionalNumber(req.query.limit),
     };
 
     const data = await ProductService.getAllProducts(query);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data,
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
@@ -194,12 +210,12 @@ const getProductById = async (
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data,
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 

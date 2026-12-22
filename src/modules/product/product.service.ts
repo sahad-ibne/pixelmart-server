@@ -5,7 +5,13 @@ export interface ProductQueryParams {
   search?: string;
   category?: string;
   creatorEmail?: string;
-  status?: "Pending" | "Approved" | "Rejected";
+  minPrice?: number;
+  maxPrice?: number;
+  minRating?: number;
+  fileType?: string;
+  sort?: "price-low" | "price-high" | "recent" | "popular";
+  page?: number;
+  limit?: number;
 }
 
 const createProduct = async (payload: Omit<IProduct, "status">) => {
@@ -19,15 +25,17 @@ const createProduct = async (payload: Omit<IProduct, "status">) => {
     creatorEmail: payload.creatorEmail.trim().toLowerCase(),
     tags: normalizedTags,
     status: "Pending",
+    averageRating: 0,
+    ratingCount: 0,
+    salesCount: 0,
   });
 };
 
 const getAllProducts = async (query: ProductQueryParams) => {
-  const filter: Record<string, unknown> = {};
-
-  if (query.status) {
-    filter.status = query.status;
-  }
+  const filter: Record<string, unknown> = { status: "Approved" };
+  const page = query.page && query.page > 0 ? query.page : 1;
+  const limit = query.limit && query.limit > 0 ? query.limit : 12;
+  const skip = (page - 1) * limit;
 
   if (query.category && query.category !== "All") {
     filter.category = query.category;
@@ -48,11 +56,97 @@ const getAllProducts = async (query: ProductQueryParams) => {
     ];
   }
 
-  return Product.find(filter).sort({ createdAt: -1 });
+  if (query.fileType && query.fileType !== "All") {
+    filter.fileType = query.fileType.toLowerCase().replace(/^\./, "");
+  }
+
+  if (typeof query.minRating === "number" && query.minRating > 0) {
+    filter.averageRating = { $gte: query.minRating };
+  }
+
+  if (typeof query.minPrice === "number" || typeof query.maxPrice === "number") {
+    const effectivePrice = {
+      $ifNull: ["$discountPrice", "$regularPrice"],
+    };
+    const priceConditions: Record<string, unknown>[] = [];
+
+    if (typeof query.minPrice === "number") {
+      priceConditions.push({ $gte: [effectivePrice, query.minPrice] });
+    }
+
+    if (typeof query.maxPrice === "number") {
+      priceConditions.push({ $lte: [effectivePrice, query.maxPrice] });
+    }
+
+    filter.$expr =
+      priceConditions.length === 1
+        ? priceConditions[0]
+        : { $and: priceConditions };
+  }
+
+  if (query.sort === "price-low" || query.sort === "price-high") {
+    const [result] = await Product.aggregate([
+      { $match: filter },
+      {
+        $addFields: {
+          effectivePrice: {
+            $ifNull: ["$discountPrice", "$regularPrice"],
+          },
+        },
+      },
+      { $sort: { effectivePrice: query.sort === "price-low" ? 1 : -1 } },
+      {
+        $facet: {
+          products: [
+            { $skip: skip },
+            { $limit: limit },
+          ],
+          metadata: [{ $count: "total" }],
+        },
+      },
+    ]);
+
+    const metadata = result.metadata?.[0];
+    const total = metadata?.total || 0;
+
+    return {
+      products: result.products || [],
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  let sort: Record<string, 1 | -1> = { createdAt: -1 };
+  if (query.sort === "popular") {
+    sort = { salesCount: -1, averageRating: -1 };
+  }
+
+  const [products, total] = await Promise.all([
+    Product.find(filter)
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  return {
+    products,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 };
 
 const getProductById = async (id: string) => {
-  return Product.findById(id);
+  return Product.findOne({ _id: id, status: "Approved" });
 };
 
 export const ProductService = {
