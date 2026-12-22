@@ -1,12 +1,17 @@
-const getAllUsers = () => {
-  const users = [
-    { id: 1, name: "John Doe" },
-    { id: 2, name: "Jane Smith" },
-    { id: 3, name: "Alice Johnson" },
-  ];
+import { IUser } from "./user.interface.js";
+import { User } from "./user.model.js";
+
+const getAllUsers = async () => {
+  const users = await User.find();
   return users;
+};
+
+const createUser = async (payload: IUser) => {
+  const user = await User.create(payload);
+  return user;
 };
 
 export const UserService = {
   getAllUsers,
+  createUser,
 };
