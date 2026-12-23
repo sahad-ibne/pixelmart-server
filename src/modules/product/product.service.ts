@@ -64,7 +64,10 @@ const getAllProducts = async (query: ProductQueryParams) => {
     filter.averageRating = { $gte: query.minRating };
   }
 
-  if (typeof query.minPrice === "number" || typeof query.maxPrice === "number") {
+  if (
+    typeof query.minPrice === "number" ||
+    typeof query.maxPrice === "number"
+  ) {
     const effectivePrice = {
       $ifNull: ["$discountPrice", "$regularPrice"],
     };
@@ -97,10 +100,7 @@ const getAllProducts = async (query: ProductQueryParams) => {
       { $sort: { effectivePrice: query.sort === "price-low" ? 1 : -1 } },
       {
         $facet: {
-          products: [
-            { $skip: skip },
-            { $limit: limit },
-          ],
+          products: [{ $skip: skip }, { $limit: limit }],
           metadata: [{ $count: "total" }],
         },
       },
@@ -126,11 +126,7 @@ const getAllProducts = async (query: ProductQueryParams) => {
   }
 
   const [products, total] = await Promise.all([
-    Product.find(filter)
-      .sort(sort)
-      .skip(skip)
-      .limit(limit)
-      .lean(),
+    Product.find(filter).sort(sort).skip(skip).limit(limit).lean(),
     Product.countDocuments(filter),
   ]);
 
