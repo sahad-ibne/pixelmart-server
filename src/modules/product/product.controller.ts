@@ -1,5 +1,18 @@
+import fs from "fs";
+import path from "path";
 import { Request, Response, NextFunction } from "express";
 import { ProductService, ProductQueryParams } from "./product.service.js";
+
+interface UploadedFile {
+  fieldname: string;
+  originalname: string;
+  filename: string;
+  path: string;
+  size: number;
+  mimetype: string;
+}
+
+type MulterFileMap = Record<string, UploadedFile[]>;
 
 const PERMITTED_FILE_TYPES = [
   "zip",
@@ -19,53 +32,121 @@ const PERMITTED_FILE_TYPES = [
 
 const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024;
 
+function parseTagsInput(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((t) => String(t).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((t) => String(t).trim()).filter(Boolean);
+      }
+    } catch {
+      // Fallback to comma-separated tags
+    }
+    return raw
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function cleanupUploadedFiles(filesMap?: MulterFileMap) {
+  if (!filesMap) return;
+  for (const list of Object.values(filesMap)) {
+    for (const file of list || []) {
+      if (file?.path && fs.existsSync(file.path)) {
+        fs.unlink(file.path, () => {});
+      }
+    }
+  }
+}
+
 const createProduct = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
+  const filesMap = req.files as MulterFileMap | undefined;
+
   try {
-    const {
-      title,
-      category,
-      shortDescription,
-      fullDescription,
-      thumbnail,
-      previewImages,
-      fileStorageKey,
-      regularPrice,
-      discountPrice,
-      tags,
-      fileType,
-      fileSize,
-      creatorName,
-      creatorEmail,
-      sellerId,
-    } = req.body;
+    const thumbnailFile = filesMap?.thumbnail?.[0];
+    const previewFiles = filesMap?.previewImages || [];
+    const productFile = filesMap?.productFile?.[0];
+
+    const body = req.body || {};
+
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const category =
+      typeof body.category === "string" ? body.category.trim() : "";
+    const shortDescription =
+      typeof body.shortDescription === "string"
+        ? body.shortDescription.trim()
+        : "";
+    const fullDescription =
+      typeof body.fullDescription === "string"
+        ? body.fullDescription.trim()
+        : "";
+
+    const creatorEmail = String(
+      body.creatorEmail || body.sellerEmail || (req as any).user?.email || "",
+    )
+      .trim()
+      .toLowerCase();
+
+    const creatorName = String(
+      body.creatorName ||
+        body.sellerName ||
+        (req as any).user?.name ||
+        (creatorEmail ? creatorEmail.split("@")[0] : ""),
+    ).trim();
+
+    const thumbnailPath = thumbnailFile
+      ? `/uploads/products/${thumbnailFile.filename}`
+      : typeof body.thumbnail === "string"
+        ? body.thumbnail.trim()
+        : "";
+
+    const previewImagesList: string[] =
+      previewFiles.length > 0
+        ? previewFiles.map((f) => `/uploads/products/${f.filename}`)
+        : Array.isArray(body.previewImages)
+          ? body.previewImages
+              .map((u: string) => String(u).trim())
+              .filter(Boolean)
+          : [];
+
+    const fileStorageKey = productFile
+      ? `products/${productFile.filename}`
+      : typeof body.fileStorageKey === "string"
+        ? body.fileStorageKey.trim()
+        : "";
 
     if (
-      !title?.trim() ||
-      !category?.trim() ||
-      !shortDescription?.trim() ||
-      !fullDescription?.trim() ||
-      !thumbnail?.trim() ||
-      !Array.isArray(previewImages) ||
-      previewImages.length === 0 ||
-      !fileStorageKey?.trim() ||
-      regularPrice === undefined ||
-      !fileType?.trim() ||
-      fileSize === undefined ||
-      !creatorName?.trim() ||
-      !creatorEmail?.trim()
+      !title ||
+      !category ||
+      !shortDescription ||
+      !fullDescription ||
+      !thumbnailPath ||
+      previewImagesList.length === 0 ||
+      !fileStorageKey ||
+      body.regularPrice === undefined ||
+      !creatorName ||
+      !creatorEmail
     ) {
+      cleanupUploadedFiles(filesMap);
       return res.status(400).json({
         success: false,
-        message: "Please fill in all required product fields.",
+        message:
+          "Please fill in all required product fields, images, and digital product file.",
       });
     }
 
-    const parsedRegularPrice = Number(regularPrice);
+    const parsedRegularPrice = Number(body.regularPrice);
     if (Number.isNaN(parsedRegularPrice) || parsedRegularPrice < 0) {
+      cleanupUploadedFiles(filesMap);
       return res.status(400).json({
         success: false,
         message: "Regular price must be a valid non-negative number.",
@@ -74,16 +155,17 @@ const createProduct = async (
 
     let parsedDiscountPrice: number | undefined;
     if (
-      discountPrice !== undefined &&
-      discountPrice !== "" &&
-      discountPrice !== null
+      body.discountPrice !== undefined &&
+      body.discountPrice !== "" &&
+      body.discountPrice !== null
     ) {
-      parsedDiscountPrice = Number(discountPrice);
+      parsedDiscountPrice = Number(body.discountPrice);
       if (
         Number.isNaN(parsedDiscountPrice) ||
         parsedDiscountPrice < 0 ||
         parsedDiscountPrice >= parsedRegularPrice
       ) {
+        cleanupUploadedFiles(filesMap);
         return res.status(400).json({
           success: false,
           message: "Discount price must be lower than the regular price.",
@@ -91,47 +173,58 @@ const createProduct = async (
       }
     }
 
-    const normalizedFileType = String(fileType)
+    const rawFileType =
+      body.fileType ||
+      (productFile ? path.extname(productFile.originalname) : "");
+    const normalizedFileType = String(rawFileType)
       .trim()
       .toLowerCase()
       .replace(/^\./, "");
+
     if (!PERMITTED_FILE_TYPES.includes(normalizedFileType)) {
+      cleanupUploadedFiles(filesMap);
       return res.status(400).json({
         success: false,
         message: `File type ".${normalizedFileType}" is not permitted.`,
       });
     }
 
-    const parsedFileSize = Number(fileSize);
+    const parsedFileSize = productFile
+      ? productFile.size
+      : Number(body.fileSize);
+
     if (
       Number.isNaN(parsedFileSize) ||
       parsedFileSize <= 0 ||
       parsedFileSize > MAX_FILE_SIZE_BYTES
     ) {
+      cleanupUploadedFiles(filesMap);
       return res.status(400).json({
         success: false,
         message: "File size must be between 1 byte and 100 MB.",
       });
     }
 
+    const tags = parseTagsInput(body.tags);
+
+    // Explicitly ignore any client-supplied status/approval fields;
+    // ProductService.createProduct must enforce status: "Pending".
     const data = await ProductService.createProduct({
-      title: title.trim(),
-      category: category.trim(),
-      shortDescription: shortDescription.trim(),
-      fullDescription: fullDescription.trim(),
-      thumbnail: thumbnail.trim(),
-      previewImages: previewImages
-        .map((url: string) => String(url).trim())
-        .filter(Boolean),
-      fileStorageKey: fileStorageKey.trim(),
+      title,
+      category,
+      shortDescription,
+      fullDescription,
+      thumbnail: thumbnailPath,
+      previewImages: previewImagesList,
+      fileStorageKey,
       regularPrice: parsedRegularPrice,
       discountPrice: parsedDiscountPrice,
-      tags: Array.isArray(tags) ? tags : [],
+      tags,
       fileType: normalizedFileType,
       fileSize: parsedFileSize,
-      sellerId,
-      creatorName: creatorName.trim(),
-      creatorEmail: creatorEmail.trim().toLowerCase(),
+      sellerId: body.sellerId,
+      creatorName,
+      creatorEmail,
     });
 
     return res.status(201).json({
@@ -140,6 +233,7 @@ const createProduct = async (
       data,
     });
   } catch (error) {
+    cleanupUploadedFiles(filesMap);
     return next(error);
   }
 };
@@ -165,13 +259,18 @@ const getAllProducts = async (
         typeof req.query.creatorEmail === "string"
           ? req.query.creatorEmail
           : undefined,
+      status:
+        req.query.status === "Pending" ||
+        req.query.status === "Approved" ||
+        req.query.status === "Rejected" ||
+        req.query.status === "All"
+          ? req.query.status
+          : undefined,
       minPrice: toOptionalNumber(req.query.minPrice),
       maxPrice: toOptionalNumber(req.query.maxPrice),
       minRating: toOptionalNumber(req.query.rating),
       fileType:
-        typeof req.query.fileType === "string"
-          ? req.query.fileType
-          : undefined,
+        typeof req.query.fileType === "string" ? req.query.fileType : undefined,
       sort:
         req.query.sort === "price-low" ||
         req.query.sort === "price-high" ||

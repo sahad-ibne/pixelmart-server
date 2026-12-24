@@ -5,6 +5,7 @@ export interface ProductQueryParams {
   search?: string;
   category?: string;
   creatorEmail?: string;
+  status?: "All" | "Pending" | "Approved" | "Rejected";
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;
@@ -32,17 +33,27 @@ const createProduct = async (payload: Omit<IProduct, "status">) => {
 };
 
 const getAllProducts = async (query: ProductQueryParams) => {
-  const filter: Record<string, unknown> = { status: "Approved" };
+  const filter: Record<string, unknown> = {};
   const page = query.page && query.page > 0 ? query.page : 1;
   const limit = query.limit && query.limit > 0 ? query.limit : 12;
   const skip = (page - 1) * limit;
+
+  if (query.creatorEmail) {
+    filter.creatorEmail = query.creatorEmail.trim().toLowerCase();
+    if (query.status && query.status !== "All") {
+      filter.status = query.status;
+    }
+  } else {
+    // Public catalog: only approved products
+    filter.status = "Approved";
+  }
 
   if (query.category && query.category !== "All") {
     filter.category = query.category;
   }
 
-  if (query.creatorEmail) {
-    filter.creatorEmail = query.creatorEmail.trim().toLowerCase();
+  if (query.category && query.category !== "All") {
+    filter.category = query.category;
   }
 
   if (query.search && query.search.trim()) {
