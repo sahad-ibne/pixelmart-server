@@ -15,4 +15,77 @@ const getOverview = async (
   }
 };
 
-export const AdminController = { getOverview };
+// admin.controller.ts-এ যুক্ত করো:
+const getUsers = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await AdminService.getUsersForAdmin({
+      search:
+        typeof req.query.search === "string" ? req.query.search : undefined,
+      role: typeof req.query.role === "string" ? req.query.role : undefined,
+      status:
+        typeof req.query.status === "string" ? req.query.status : undefined,
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const changeUserRole = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await AdminService.updateUserRole(id, req.body?.role);
+    if ("error" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+    return res
+      .status(200)
+      .json({ success: true, message: "Role updated.", data: result.data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const changeUserStatus = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const accountStatus = req.body?.accountStatus;
+    if (accountStatus !== "active" && accountStatus !== "blocked") {
+      return res.status(400).json({
+        success: false,
+        message: "accountStatus must be 'active' or 'blocked'.",
+      });
+    }
+    const result = await AdminService.updateUserBlockStatus(id, accountStatus);
+    if ("error" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+    return res.status(200).json({
+      success: true,
+      message:
+        accountStatus === "blocked" ? "User blocked." : "User unblocked.",
+      data: result.data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const AdminController = {
+  getOverview,
+  getUsers,
+  changeUserRole,
+  changeUserStatus,
+};

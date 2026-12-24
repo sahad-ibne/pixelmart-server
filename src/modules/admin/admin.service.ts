@@ -1,6 +1,11 @@
 import mongoose from "mongoose";
 import { Product } from "../product/product.model.js";
 
+import { ObjectId } from "mongodb";
+
+export type AllowedRole = "buyer" | "seller" | "admin";
+export type AccountStatus = "active" | "blocked";
+
 const MONTH_LABELS = [
   "Jan",
   "Feb",
@@ -237,6 +242,181 @@ const getOverviewStats = async () => {
   };
 };
 
+const ALLOWED_ROLES: AllowedRole[] = ["buyer", "seller", "admin"];
+
+function parseObjectId(id: string) {
+  if (!ObjectId.isValid(id)) return null;
+  return new ObjectId(id);
+}
+
+const getUsersForAdmin = async (query: {
+  search?: string;
+  role?: string;
+  status?: string;
+}) => {
+  const usersCollection = mongoose.connection.db?.collection("users");
+  if (!usersCollection) return [];
+
+  const filter: Record<string, unknown> = {};
+
+  if (query.role && query.role !== "All") {
+    filter.role = query.role.toLowerCase();
+  }
+
+  if (query.status && query.status !== "All") {
+    if (query.status === "blocked") {
+      filter.$or = [
+        { isBlocked: true },
+        { status: "blocked" },
+        { banned: true },
+      ];
+    } else {
+      filter.isBlocked = { $ne: true };
+      filter.banned = { $ne: true };
+      filter.status = { $ne: "blocked" };
+    }
+  }
+
+  if (query.search && query.search.trim()) {
+    const regex = new RegExp(query.search.trim(), "i");
+    const searchClause = [{ name: regex }, { email: regex }];
+    filter.$and = filter.$and
+      ? [...(filter.$and as Record<string, unknown>[]), { $or: searchClause }]
+      : [{ $or: searchClause }];
+  }
+
+  const docs = await usersCollection
+    .find(filter, {
+      projection: {
+        password: 0,
+      },
+    })
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  return docs.map((doc) => {
+    const roleRaw = String(doc.role || "buyer").toLowerCase();
+    const role: AllowedRole = ALLOWED_ROLES.includes(roleRaw as AllowedRole)
+      ? (roleRaw as AllowedRole)
+      : "buyer";
+
+    const isBlocked = Boolean(
+      doc.isBlocked === true ||
+      doc.banned === true ||
+      String(doc.status || "").toLowerCase() === "blocked",
+    );
+
+    return {
+      _id: String(doc._id),
+      name: doc.name || "Unnamed User",
+      email: doc.email || "",
+      role,
+      accountStatus: isBlocked
+        ? ("blocked" as AccountStatus)
+        : ("active" as AccountStatus),
+      createdAt: doc.createdAt || null,
+      emailVerified: Boolean(doc.emailVerified),
+      image: doc.image || null,
+    };
+  });
+};
+
+const countOtherActiveAdmins = async (excludeUserId: ObjectId) => {
+  const usersCollection = mongoose.connection.db?.collection("users");
+  if (!usersCollection) return 0;
+
+  return usersCollection.countDocuments({
+    _id: { $ne: excludeUserId },
+    role: { $in: ["admin", "Admin", "ADMIN"] },
+    isBlocked: { $ne: true },
+    banned: { $ne: true },
+    status: { $ne: "blocked" },
+  });
+};
+
+const updateUserRole = async (userId: string, role: AllowedRole) => {
+  if (!ALLOWED_ROLES.includes(role)) {
+    return {
+      error: "Invalid role. Allowed roles: buyer, seller, admin.",
+      code: 400,
+    };
+  }
+
+  const oid = parseObjectId(userId);
+  if (!oid) return { error: "Invalid user ID.", code: 400 };
+
+  const usersCollection = mongoose.connection.db?.collection("users");
+  if (!usersCollection) return { error: "Database unavailable.", code: 500 };
+
+  const target = await usersCollection.findOne({ _id: oid });
+  if (!target) return { error: "User not found.", code: 404 };
+
+  const currentRole = String(target.role || "buyer").toLowerCase();
+  if (currentRole === "admin" && role !== "admin") {
+    const otherAdmins = await countOtherActiveAdmins(oid);
+    if (otherAdmins === 0) {
+      return {
+        error: "Cannot demote the only active Admin account.",
+        code: 409,
+      };
+    }
+  }
+
+  await usersCollection.updateOne(
+    { _id: oid },
+    { $set: { role, updatedAt: new Date() } },
+  );
+
+  return { data: { _id: userId, role }, code: 200 };
+};
+
+const updateUserBlockStatus = async (
+  userId: string,
+  accountStatus: AccountStatus,
+) => {
+  const oid = parseObjectId(userId);
+  if (!oid) return { error: "Invalid user ID.", code: 400 };
+
+  const usersCollection = mongoose.connection.db?.collection("users");
+  if (!usersCollection) return { error: "Database unavailable.", code: 500 };
+
+  const target = await usersCollection.findOne({ _id: oid });
+  if (!target) return { error: "User not found.", code: 404 };
+
+  const currentRole = String(target.role || "buyer").toLowerCase();
+  if (accountStatus === "blocked" && currentRole === "admin") {
+    const otherAdmins = await countOtherActiveAdmins(oid);
+    if (otherAdmins === 0) {
+      return {
+        error: "Cannot block the only active Admin account.",
+        code: 409,
+      };
+    }
+  }
+
+  const isBlocked = accountStatus === "blocked";
+
+  await usersCollection.updateOne(
+    { _id: oid },
+    {
+      $set: {
+        isBlocked,
+        banned: isBlocked,
+        status: isBlocked ? "blocked" : "active",
+        updatedAt: new Date(),
+      },
+    },
+  );
+
+  return {
+    data: { _id: userId, accountStatus },
+    code: 200,
+  };
+};
+
 export const AdminService = {
   getOverviewStats,
+  getUsersForAdmin,
+  updateUserRole,
+  updateUserBlockStatus,
 };
