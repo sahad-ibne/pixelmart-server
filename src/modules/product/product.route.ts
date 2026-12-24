@@ -42,5 +42,7 @@ router.post(
 );
 router.get("/", ProductController.getAllProducts);
 router.get("/:id", ProductController.getProductById);
+router.get("/admin/all", ProductController.getAllProductsForAdmin);
+router.patch("/:id/status", ProductController.updateProductStatus);
 
 export const ProductRoutes = router;

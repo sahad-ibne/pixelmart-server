@@ -317,9 +317,78 @@ const getProductById = async (
     return next(error);
   }
 };
+const getAllProductsForAdmin = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 50;
+    const status =
+      typeof req.query.status === "string" ? req.query.status : undefined;
+    const search =
+      typeof req.query.search === "string" ? req.query.search : undefined;
+
+    const data = await ProductService.getAllProductsForAdmin({
+      status,
+      search,
+      page,
+      limit,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateProductStatus = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const { status, rejectionReason } = req.body || {};
+
+    if (!["Pending", "Approved", "Rejected"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Status must be Pending, Approved, or Rejected.",
+      });
+    }
+
+    const updated = await ProductService.updateProductStatus(
+      id,
+      status,
+      rejectionReason,
+    );
+
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Product status updated to ${status}.`,
+      data: updated,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
 
 export const ProductController = {
   createProduct,
   getAllProducts,
   getProductById,
+  getAllProductsForAdmin,
+  updateProductStatus,
 };

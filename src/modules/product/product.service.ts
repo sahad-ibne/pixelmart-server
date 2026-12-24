@@ -156,8 +156,68 @@ const getProductById = async (id: string) => {
   return Product.findOne({ _id: id, status: "Approved" });
 };
 
+const getAllProductsForAdmin = async (query: {
+  status?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}) => {
+  const filter: Record<string, unknown> = {};
+  const page = query.page && query.page > 0 ? query.page : 1;
+  const limit = query.limit && query.limit > 0 ? query.limit : 50;
+  const skip = (page - 1) * limit;
+
+  if (query.status && query.status !== "All") {
+    filter.status = query.status;
+  }
+
+  if (query.search && query.search.trim()) {
+    const regex = new RegExp(query.search.trim(), "i");
+    filter.$or = [
+      { title: regex },
+      { creatorName: regex },
+      { creatorEmail: regex },
+      { category: regex },
+    ];
+  }
+
+  const [products, total] = await Promise.all([
+    Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  return {
+    products,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+const updateProductStatus = async (
+  id: string,
+  status: "Pending" | "Approved" | "Rejected",
+  rejectionReason?: string,
+) => {
+  const updateData: Record<string, unknown> = { status };
+
+  if (status === "Rejected") {
+    updateData.rejectionReason =
+      rejectionReason?.trim() || "Did not meet quality guidelines.";
+  } else {
+    updateData.rejectionReason = "";
+  }
+
+  return Product.findByIdAndUpdate(id, updateData, { new: true });
+};
+
 export const ProductService = {
   createProduct,
   getAllProducts,
+  getAllProductsForAdmin,
+  updateProductStatus,
   getProductById,
 };
