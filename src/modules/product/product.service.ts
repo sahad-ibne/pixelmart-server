@@ -1,5 +1,6 @@
 import { Product } from "./product.model.js";
 import { IProduct } from "./product.interface.js";
+import { Review } from "../review/review.model.js";
 
 export interface ProductQueryParams {
   search?: string;
@@ -153,7 +154,27 @@ const getAllProducts = async (query: ProductQueryParams) => {
 };
 
 const getProductById = async (id: string) => {
-  return Product.findOne({ _id: id, status: "Approved" });
+  const product = await Product.findOne({ _id: id, status: "Approved" }).lean();
+  if (!product) return null;
+
+  const reviewDocs = await Review.find({ productId: product._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const reviews = reviewDocs.map((review) => ({
+    _id: String(review._id),
+    userName: review.reviewerName,
+    rating: review.rating,
+    comment: review.comment,
+    verified: true,
+    createdAt: review.createdAt,
+  }));
+
+  return {
+    ...product,
+    rating: product.averageRating || 0,
+    reviews,
+  };
 };
 
 const getAllProductsForAdmin = async (query: {

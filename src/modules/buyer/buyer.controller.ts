@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import { Order } from "../order/order.model.js";
 import { DownloadLog } from "../download/download.model.js";
+import { Review } from "../review/review.model.js";
 import path from "path";
 import fs from "fs";
 
@@ -61,18 +62,7 @@ const getOverview = async (
       accessedAt: download.accessedAt || null,
     }));
 
-    let totalReviews = 0;
-    if (mongoose.connection.db) {
-      const products = mongoose.connection.db.collection("products");
-      const result = await products
-        .aggregate([
-          { $match: { reviews: { $exists: true } } },
-          { $project: { count: { $size: { $ifNull: ["$reviews", []] } } } },
-          { $group: { _id: null, total: { $sum: "$count" } } },
-        ])
-        .toArray();
-      totalReviews = Number(result[0]?.total || 0);
-    }
+    const totalReviews = await Review.countDocuments({ buyerEmail });
 
     return res.status(200).json({
       success: true,
