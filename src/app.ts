@@ -4,6 +4,7 @@ import cors from "cors";
 import router from "./routes/index.js";
 import globalErrorHandler from "./middlewares/globalErrorHandler.js";
 import { requireActiveUser } from "./middlewares/requireActiveUser.js";
+import { PaymentController } from "./modules/payment/payment.controller.js";
 
 const app: Application = express();
 
@@ -22,6 +23,12 @@ app.use(
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-User-Email"],
   }),
+);
+
+app.post(
+  "/api/v1/payments/webhook",
+  express.raw({ type: "application/json" }),
+  PaymentController.handleWebhook,
 );
 
 app.use(express.json());
