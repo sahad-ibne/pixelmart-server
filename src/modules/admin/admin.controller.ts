@@ -83,9 +83,55 @@ const changeUserStatus = async (
   }
 };
 
+const getOrders = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsePositiveInt = (val: unknown) => {
+      if (typeof val !== "string" || !val.trim()) return undefined;
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? n : undefined;
+    };
+
+    const data = await AdminService.getOrdersForAdmin({
+      search:
+        typeof req.query.search === "string" ? req.query.search : undefined,
+      status:
+        typeof req.query.status === "string" ? req.query.status : undefined,
+      page: parsePositiveInt(req.query.page),
+      limit: parsePositiveInt(req.query.limit),
+    });
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getOrderDetails = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await AdminService.getOrderDetailsForAdmin(id);
+
+    if (!result.ok) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+
+    return res.status(200).json({ success: true, data: result.data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const AdminController = {
   getOverview,
   getUsers,
   changeUserRole,
   changeUserStatus,
+  getOrders,
+  getOrderDetails,
 };

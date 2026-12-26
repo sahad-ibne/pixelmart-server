@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 import { Product } from "../product/product.model.js";
+import { Order } from "../order/order.model.js";
+import { DownloadLog } from "../download/download.model.js";
+import { User } from "../user/user.model.js";
 
 import { ObjectId } from "mongodb";
 
@@ -414,9 +417,418 @@ const updateUserBlockStatus = async (
   };
 };
 
+export type OrderFilterStatus = "All" | "pending" | "completed" | "failed";
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function maskGatewayReference(value?: string): string {
+  if (!value) return "";
+  if (value.length <= 14) return value;
+  return `${value.slice(0, 10)}...${value.slice(-6)}`;
+}
+
+const getOrdersForAdmin = async (query: {
+  search?: string;
+  status?: string;
+  page?: number;
+  limit?: number;
+}) => {
+  const page =
+    query.page && Number.isFinite(query.page) && query.page > 0
+      ? Math.floor(query.page)
+      : 1;
+  const limit =
+    query.limit &&
+    Number.isFinite(query.limit) &&
+    query.limit > 0 &&
+    query.limit <= 100
+      ? Math.floor(query.limit)
+      : 15;
+  const skip = (page - 1) * limit;
+
+  const filter: Record<string, unknown> = {};
+
+  const statusRaw = String(query.status || "All").trim().toLowerCase();
+  if (
+    statusRaw === "pending" ||
+    statusRaw === "completed" ||
+    statusRaw === "failed"
+  ) {
+    filter.status = statusRaw;
+  }
+
+  const trimmedSearch = query.search?.trim() || "";
+  if (trimmedSearch) {
+    const escaped = escapeRegex(trimmedSearch);
+    const orClauses: Record<string, unknown>[] = [
+      { buyerEmail: { $regex: escaped, $options: "i" } },
+      {
+        $expr: {
+          $regexMatch: {
+            input: { $toString: "$_id" },
+            regex: escaped,
+            options: "i",
+          },
+        },
+      },
+    ];
+
+    if (ObjectId.isValid(trimmedSearch) && /^[a-fA-F0-9]{24}$/.test(trimmedSearch)) {
+      orClauses.unshift({ _id: new ObjectId(trimmedSearch) });
+    }
+
+    filter.$or = orClauses;
+  }
+
+  const [orders, total, summaryAgg] = await Promise.all([
+    Order.find(filter)
+      .select("-fileStorageKey")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Order.countDocuments(filter),
+    Order.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          completedOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] },
+          },
+          pendingOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          failedOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "failed"] }, 1, 0] },
+          },
+          verifiedRevenue: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$paymentStatus", "paid"] },
+                    { $eq: ["$isVerified", true] },
+                  ],
+                },
+                "$amount",
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+  ]);
+
+  const buyerEmails = Array.from(
+    new Set(orders.map((o) => String(o.buyerEmail || "").toLowerCase()).filter(Boolean)),
+  );
+  const productIds = Array.from(
+    new Set(orders.map((o) => String(o.productId || "")).filter(Boolean)),
+  );
+  const orderIds = orders.map((o) => o._id);
+
+  const [buyers, products, downloadAgg] = await Promise.all([
+    buyerEmails.length
+      ? User.find({ email: { $in: buyerEmails } })
+          .select("name email image role status")
+          .lean()
+      : Promise.resolve([]),
+    productIds.length
+      ? Product.find({ _id: { $in: productIds } })
+          .select("title category thumbnail fileType creatorName creatorEmail")
+          .lean()
+      : Promise.resolve([]),
+    orderIds.length
+      ? DownloadLog.aggregate([
+          { $match: { orderId: { $in: orderIds } } },
+          {
+            $group: {
+              _id: "$orderId",
+              totalDownloads: { $sum: "$downloadCount" },
+              lastAccessedAt: { $max: "$accessedAt" },
+            },
+          },
+        ])
+      : Promise.resolve([]),
+  ]);
+
+  const buyerMap = new Map(
+    buyers.map((b) => [String(b.email || "").toLowerCase(), b]),
+  );
+  const productMap = new Map(products.map((p) => [String(p._id), p]));
+  const downloadMap = new Map(
+    downloadAgg.map((d: { _id: unknown; totalDownloads: number; lastAccessedAt?: Date }) => [
+      String(d._id),
+      d,
+    ]),
+  );
+
+  const summaryRow = summaryAgg[0] || {};
+
+  return {
+    orders: orders.map((order) => {
+      const buyer = buyerMap.get(String(order.buyerEmail || "").toLowerCase());
+      const product = productMap.get(String(order.productId || ""));
+      const dl = downloadMap.get(String(order._id));
+
+      return {
+        _id: String(order._id),
+        orderId: String(order._id),
+        buyerEmail: order.buyerEmail,
+        buyer: buyer
+          ? {
+              name: buyer.name,
+              email: buyer.email,
+              image: buyer.image || "",
+              role: String(buyer.role || "Buyer"),
+              status: String(buyer.status || "Active"),
+            }
+          : {
+              name: order.buyerEmail.split("@")[0] || "Buyer",
+              email: order.buyerEmail,
+              image: "",
+              role: "Buyer",
+              status: "Active",
+            },
+        productId: String(order.productId),
+        product: {
+          title: product?.title || order.title,
+          category: product?.category || "",
+          thumbnail: product?.thumbnail || order.thumbnail,
+          fileType: product?.fileType || order.fileType,
+          creatorName: product?.creatorName || "",
+        },
+        sellerEmail: order.sellerEmail,
+        amount: Number(order.amount || 0),
+        paymentStatus: order.paymentStatus,
+        status: order.status,
+        isVerified: Boolean(order.isVerified),
+        stripeSessionRef: maskGatewayReference(order.stripeSessionId),
+        hasPaymentIntent: Boolean(order.stripePaymentIntentId),
+        validatedAt: order.validatedAt || null,
+        downloadCount: Number(dl?.totalDownloads || 0),
+        lastDownloadedAt: dl?.lastAccessedAt || null,
+        createdAt: order.createdAt || null,
+        updatedAt: order.updatedAt || null,
+      };
+    }),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+    summary: {
+      totalOrders: Number(summaryRow.totalOrders || 0),
+      completedOrders: Number(summaryRow.completedOrders || 0),
+      pendingOrders: Number(summaryRow.pendingOrders || 0),
+      failedOrders: Number(summaryRow.failedOrders || 0),
+      verifiedRevenue: Number(summaryRow.verifiedRevenue || 0),
+    },
+  };
+};
+
+type OrderDetailsResult =
+  | { ok: false; error: string; code: 400 | 404 }
+  | { ok: true; data: Record<string, unknown> };
+
+const getOrderDetailsForAdmin = async (
+  orderId: string,
+): Promise<OrderDetailsResult> => {
+  if (!mongoose.isValidObjectId(orderId)) {
+    return { ok: false, error: "Invalid order ID.", code: 400 };
+  }
+
+  const order = await Order.findById(orderId).select("-fileStorageKey").lean();
+  if (!order) {
+    return { ok: false, error: "Order not found.", code: 404 };
+  }
+
+  const [buyer, seller, product, downloads, sessionOrders] = await Promise.all([
+    User.findOne({ email: order.buyerEmail })
+      .select("name email image role status phone")
+      .lean(),
+    User.findOne({ email: order.sellerEmail })
+      .select("name email image role storeName")
+      .lean(),
+    Product.findById(order.productId)
+      .select("title category thumbnail fileType fileSize creatorName status")
+      .lean(),
+    DownloadLog.find({ orderId: order._id }).sort({ accessedAt: -1 }).lean(),
+    order.stripeSessionId
+      ? Order.find({ stripeSessionId: order.stripeSessionId })
+          .select("_id title thumbnail fileType amount status paymentStatus isVerified")
+          .sort({ createdAt: 1 })
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const activities: Array<{
+    id: string;
+    type: "created" | "payment_verified" | "payment_pending" | "payment_failed" | "fulfilled" | "download";
+    title: string;
+    description: string;
+    timestamp: Date | null;
+  }> = [
+    {
+      id: "order-created",
+      type: "created",
+      title: "Order created",
+      description: `Checkout initiated by ${order.buyerEmail} via Stripe Checkout.`,
+      timestamp: order.createdAt || null,
+    },
+  ];
+
+  if (order.paymentStatus === "paid" && order.isVerified) {
+    activities.push({
+      id: "payment-verified",
+      type: "payment_verified",
+      title: "Payment verified by Stripe webhook",
+      description: order.stripePaymentIntentId
+        ? `Webhook confirmed payment (${maskGatewayReference(order.stripePaymentIntentId)}).`
+        : "Stripe webhook confirmed payment and marked order as verified.",
+      timestamp: order.validatedAt || order.updatedAt || order.createdAt || null,
+    });
+  } else if (order.paymentStatus === "failed" || order.status === "failed") {
+    activities.push({
+      id: "payment-failed",
+      type: "payment_failed",
+      title: "Payment failed",
+      description: "Payment was not verified by Stripe. Order remains locked.",
+      timestamp: order.updatedAt || order.createdAt || null,
+    });
+  } else {
+    activities.push({
+      id: "payment-pending",
+      type: "payment_pending",
+      title: "Awaiting Stripe payment verification",
+      description:
+        "This order cannot be manually marked as paid. Only verified Stripe webhooks can unlock it.",
+      timestamp: order.updatedAt || order.createdAt || null,
+    });
+  }
+
+  if (order.status === "completed" && order.isVerified) {
+    activities.push({
+      id: "order-fulfilled",
+      type: "fulfilled",
+      title: "Digital download unlocked",
+      description: `Buyer gained verified access to download "${product?.title || order.title}".`,
+      timestamp: order.validatedAt || order.updatedAt || order.createdAt || null,
+    });
+  }
+
+  for (const dl of downloads) {
+    activities.push({
+      id: `download-${String(dl._id)}`,
+      type: "download",
+      title: "File accessed by buyer",
+      description: `Downloaded ${dl.downloadCount} ${dl.downloadCount === 1 ? "time" : "times"} (.${dl.fileType.toUpperCase()}).`,
+      timestamp: dl.accessedAt || dl.updatedAt || dl.createdAt || null,
+    });
+  }
+
+  activities.sort((a, b) => {
+    const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+    const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+    return tB - tA;
+  });
+
+  const sessionTotal = sessionOrders.reduce(
+    (sum, item) => sum + Number(item.amount || 0),
+    0,
+  );
+
+  return {
+    ok: true,
+    data: {
+      order: {
+        _id: String(order._id),
+        orderId: String(order._id),
+        buyerEmail: order.buyerEmail,
+        sellerEmail: order.sellerEmail,
+        title: order.title,
+        thumbnail: order.thumbnail,
+        fileType: order.fileType,
+        amount: Number(order.amount || 0),
+        paymentStatus: order.paymentStatus,
+        status: order.status,
+        isVerified: Boolean(order.isVerified),
+        stripeSessionRef: maskGatewayReference(order.stripeSessionId),
+        stripePaymentIntentRef: maskGatewayReference(
+          order.stripePaymentIntentId,
+        ),
+        validatedAt: order.validatedAt || null,
+        createdAt: order.createdAt || null,
+        updatedAt: order.updatedAt || null,
+      },
+      buyer: buyer
+        ? {
+            name: buyer.name,
+            email: buyer.email,
+            image: buyer.image || "",
+            role: String(buyer.role || "Buyer"),
+            status: String(buyer.status || "Active"),
+            phone: buyer.phone || "",
+          }
+        : {
+            name: order.buyerEmail.split("@")[0] || "Buyer",
+            email: order.buyerEmail,
+            image: "",
+            role: "Buyer",
+            status: "Active",
+            phone: "",
+          },
+      seller: seller
+        ? {
+            name: seller.name,
+            email: seller.email,
+            storeName: seller.storeName || "",
+          }
+        : {
+            name: product?.creatorName || order.sellerEmail.split("@")[0] || "Seller",
+            email: order.sellerEmail,
+            storeName: "",
+          },
+      product: {
+        _id: String(order.productId),
+        title: product?.title || order.title,
+        category: product?.category || "",
+        thumbnail: product?.thumbnail || order.thumbnail,
+        fileType: product?.fileType || order.fileType,
+        fileSize: product?.fileSize || 0,
+        status: product?.status || "Approved",
+      },
+      downloads: downloads.map((dl) => ({
+        _id: String(dl._id),
+        downloadCount: dl.downloadCount,
+        accessedAt: dl.accessedAt || null,
+      })),
+      sessionOrders: sessionOrders.map((item) => ({
+        _id: String(item._id),
+        title: item.title,
+        thumbnail: item.thumbnail,
+        fileType: item.fileType,
+        amount: Number(item.amount || 0),
+        status: item.status,
+        paymentStatus: item.paymentStatus,
+        isVerified: Boolean(item.isVerified),
+      })),
+      sessionTotal,
+      activities,
+    },
+  };
+};
+
 export const AdminService = {
   getOverviewStats,
   getUsersForAdmin,
   updateUserRole,
   updateUserBlockStatus,
+  getOrdersForAdmin,
+  getOrderDetailsForAdmin,
 };
