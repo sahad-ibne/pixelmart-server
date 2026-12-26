@@ -3,6 +3,9 @@ import path from "path";
 import { Router } from "express";
 import multer from "multer";
 import { ProductController } from "./product.controller.js";
+import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
+import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
+import { requireSeller } from "../../middlewares/requireRole.js";
 
 const router = Router();
 
@@ -33,6 +36,9 @@ const upload = multer({
 
 router.post(
   "/",
+  requireAuthenticatedUser,
+  requireActiveUser,
+  requireSeller,
   upload.fields([
     { name: "thumbnail", maxCount: 1 },
     { name: "previewImages", maxCount: 6 },

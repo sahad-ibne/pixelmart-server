@@ -91,13 +91,18 @@ const createProduct = async (
         : "";
 
     const creatorEmail = String(
-      body.creatorEmail || body.sellerEmail || (req as any).user?.email || "",
+      res.locals.authenticatedEmail ||
+        body.creatorEmail ||
+        body.sellerEmail ||
+        (req as any).user?.email ||
+        "",
     )
       .trim()
       .toLowerCase();
 
     const creatorName = String(
-      body.creatorName ||
+      res.locals.currentUser?.name ||
+        body.creatorName ||
         body.sellerName ||
         (req as any).user?.name ||
         (creatorEmail ? creatorEmail.split("@")[0] : ""),

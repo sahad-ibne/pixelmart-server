@@ -8,6 +8,7 @@ export const requireActiveUser = async (
 ) => {
   try {
     const email =
+      res.locals.authenticatedEmail ||
       (req as any).user?.email ||
       req.body?.creatorEmail ||
       req.body?.sellerEmail ||

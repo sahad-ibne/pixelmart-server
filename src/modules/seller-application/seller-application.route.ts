@@ -3,6 +3,7 @@ import { SellerApplicationController } from "./seller-application.controller.js"
 
 import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
 import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
+import { requireAdmin } from "../../middlewares/requireRole.js";
 
 const router = Router();
 
@@ -24,14 +25,14 @@ router.get(
 router.get(
   "/",
   requireAuthenticatedUser,
-  // requireAdmin,
+  requireAdmin,
   SellerApplicationController.getAllApplicationsForAdmin,
 );
 
 router.patch(
   "/:id/review",
   requireAuthenticatedUser,
-  // requireAdmin,
+  requireAdmin,
   SellerApplicationController.reviewApplication,
 );
 

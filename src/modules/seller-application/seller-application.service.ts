@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { SellerApplication } from "./seller-application.model.js";
 import { User } from "../user/user.model.js";
 
@@ -51,56 +52,145 @@ const getMyApplication = async (userEmail: string) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  if (
-    application?.status === "Approved" &&
-    !["seller", "admin"].includes(String(user.role).toLowerCase())
-  ) {
-    await User.findByIdAndUpdate(user._id, {
-      role: "Seller",
-      storeName: application.storeName,
-    });
-  }
-
   return application;
 };
 
 const getAllApplicationsForAdmin = async (status?: string) => {
   const filter: Record<string, unknown> = {};
-  if (status && status !== "All") {
+  if (
+    status &&
+    ["Pending", "Approved", "Rejected"].includes(status)
+  ) {
     filter.status = status;
   }
-  return SellerApplication.find(filter).sort({ createdAt: -1 }).lean();
+
+  const applications = await SellerApplication.find(filter)
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const userIds = Array.from(
+    new Set(applications.map((app) => String(app.userId)).filter(Boolean)),
+  );
+  const users = userIds.length
+    ? await User.find({ _id: { $in: userIds } })
+        .select("name email role status image isBlocked banned")
+        .lean()
+    : [];
+  const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+  return applications.map((app) => {
+    const user = userMap.get(String(app.userId)) as
+      | (typeof users[number] & { isBlocked?: boolean; banned?: boolean })
+      | undefined;
+    const isBlocked = Boolean(
+      user &&
+        (user.isBlocked === true ||
+          user.banned === true ||
+          String(user.status || "").toLowerCase() === "blocked"),
+    );
+
+    return {
+      ...app,
+      applicant: user
+        ? {
+            _id: String(user._id),
+            name: user.name || app.userName,
+            email: user.email || app.userEmail,
+            image: user.image || "",
+            role: String(user.role || "Buyer"),
+            accountStatus: isBlocked ? "Blocked" : "Active",
+          }
+        : null,
+    };
+  });
 };
+
+type ReviewApplicationResult =
+  | {
+      ok: false;
+      error: string;
+      code: 400 | 404 | 409;
+    }
+  | {
+      ok: true;
+      data: Record<string, unknown>;
+    };
 
 const reviewApplication = async (
   applicationId: string,
   decision: "Approved" | "Rejected",
   adminEmail: string,
   rejectionReason?: string,
-) => {
+): Promise<ReviewApplicationResult> => {
+  if (!mongoose.isValidObjectId(applicationId)) {
+    return { ok: false, error: "Invalid application ID.", code: 400 };
+  }
+
   const application = await SellerApplication.findById(applicationId);
-  if (!application) return null;
+  if (!application) {
+    return { ok: false, error: "Seller application not found.", code: 404 };
+  }
+
+  if (application.status === "Approved" && decision === "Rejected") {
+    return {
+      ok: false,
+      error:
+        "Approved applications cannot be rejected here. Manage user roles from User Management.",
+      code: 409,
+    };
+  }
+
+  const trimmedReason = rejectionReason?.trim() || "";
+  if (decision === "Rejected" && !trimmedReason) {
+    return {
+      ok: false,
+      error: "Please provide a reason when rejecting a seller application.",
+      code: 400,
+    };
+  }
 
   application.status = decision;
   application.reviewedBy = adminEmail;
   application.reviewedAt = new Date();
-  application.rejectionReason =
-    decision === "Rejected"
-      ? rejectionReason?.trim() ||
-        "Application did not meet marketplace criteria."
-      : "";
+  application.rejectionReason = decision === "Rejected" ? trimmedReason : "";
 
   await application.save();
 
-  // Approve হলে User-এর role স্বয়ংক্রিয়ভাবে Buyer -> Seller হবে
+  // Automatically promote user from Buyer to Seller when approved
   if (decision === "Approved") {
-    await User.findByIdAndUpdate(application.userId, {
-      role: "Seller",
-      storeName: application.storeName,
-    });
+    const updatedUser = await User.findByIdAndUpdate(
+      application.userId,
+      {
+        $set: {
+          role: "Seller",
+          storeName: application.storeName,
+        },
+      },
+      { new: true },
+    ).lean();
+
+    return {
+      ok: true,
+      data: {
+        ...application.toObject(),
+        applicant: updatedUser
+          ? {
+              _id: String(updatedUser._id),
+              name: updatedUser.name,
+              email: updatedUser.email,
+              image: updatedUser.image || "",
+              role: String(updatedUser.role || "Seller"),
+              accountStatus:
+                String(updatedUser.status || "").toLowerCase() === "blocked"
+                  ? "Blocked"
+                  : "Active",
+            }
+          : null,
+      },
+    };
   }
 
-  return application;
+  return { ok: true, data: application.toObject() as unknown as Record<string, unknown> };
 };
 
 export const SellerApplicationService = {

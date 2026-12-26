@@ -141,24 +141,27 @@ const reviewApplication = async (
       });
     }
 
-    const updated = await SellerApplicationService.reviewApplication(
+    const result = await SellerApplicationService.reviewApplication(
       id,
       status,
       adminEmail,
       typeof rejectionReason === "string" ? rejectionReason : undefined,
     );
 
-    if (!updated) {
-      return res.status(404).json({
+    if (!result.ok) {
+      return res.status(result.code).json({
         success: false,
-        message: "Seller application not found.",
+        message: result.error,
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: `Seller application ${status.toLowerCase()}.`,
-      data: updated,
+      message:
+        status === "Approved"
+          ? "Seller application approved. User role updated to Seller."
+          : "Seller application rejected.",
+      data: result.data,
     });
   } catch (error) {
     return next(error);
