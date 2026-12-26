@@ -42,6 +42,21 @@ const userSchema = new Schema<IUser>(
       default: "",
       trim: true,
     },
+    storeName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    website: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    location: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     wishlist: [
       {
         type: Schema.Types.ObjectId,

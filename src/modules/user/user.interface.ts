@@ -11,6 +11,9 @@ export interface IUser {
   status: string;
   phone?: string;
   bio?: string;
+  storeName?: string;
+  website?: string;
+  location?: string;
   // Optional 1: Wishlist (embedded to keep the 6-collection design unchanged)
   wishlist: Types.ObjectId[];
   // Optional 4: Seller Verification badge

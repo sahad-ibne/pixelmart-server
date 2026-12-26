@@ -51,6 +51,54 @@ const getUserByEmail = async (
   }
 };
 
+const getMyProfile = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email = res.locals.authenticatedEmail as string;
+    const result = await UserService.getProfile(email);
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "User profile not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateMyProfile = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email = res.locals.authenticatedEmail as string;
+    const result = await UserService.updateProfile(email, req.body);
+    if ("error" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated.",
+      data: result.data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const createUser = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await UserService.createUser(req.body);
@@ -67,5 +115,7 @@ const createUser = async (req: Request, res: Response, next: NextFunction) => {
 export const UserController = {
   getAllUsers,
   getUserByEmail,
+  getMyProfile,
+  updateMyProfile,
   createUser,
 };
