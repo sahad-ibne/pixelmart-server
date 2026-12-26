@@ -23,7 +23,7 @@ const orderSchema = new Schema<IOrder>(
     fileStorageKey: { type: String, required: true, trim: true },
     amount: { type: Number, required: true, min: 0 },
     stripeSessionId: { type: String, required: true, trim: true, index: true },
-    stripePaymentIntentId: { type: String, trim: true, default: "" },
+    stripePaymentIntentId: { type: String, trim: true, default: "", index: true },
     paymentStatus: {
       type: String,
       enum: ["pending", "paid", "failed"],
@@ -36,6 +36,7 @@ const orderSchema = new Schema<IOrder>(
       default: "pending",
     },
     isVerified: { type: Boolean, default: false },
+    validatedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

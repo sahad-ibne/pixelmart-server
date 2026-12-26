@@ -16,6 +16,7 @@ export interface IOrder {
   paymentStatus: PaymentStatus;
   status: "pending" | "completed" | "failed";
   isVerified: boolean;
+  validatedAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
