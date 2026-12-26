@@ -6,23 +6,24 @@ import { Review } from "../review/review.model.js";
 import path from "path";
 import fs from "fs";
 
+const getAuthenticatedBuyerEmail = (res: Response): string | null => {
+  const email: unknown = res.locals.authenticatedEmail;
+  return typeof email === "string" && email.trim()
+    ? email.trim().toLowerCase()
+    : null;
+};
+
 const getOverview = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = String(
-      (req as any).user?.email ||
-      req.query.email ||
-      req.headers["x-user-email"] ||
-      "",
-    ).trim().toLowerCase();
-
+    const buyerEmail = getAuthenticatedBuyerEmail(res);
     if (!buyerEmail) {
-      return res.status(400).json({
+      return res.status(401).json({
         success: false,
-        message: "Buyer email is required.",
+        message: "Please sign in to view your buyer overview.",
       });
     }
 
@@ -83,25 +84,21 @@ const getOverview = async (
 };
 
 const getOrders = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = String(
-      (req as any).user?.email ||
-      req.query.email ||
-      req.headers["x-user-email"] ||
-      "",
-    ).trim().toLowerCase();
+    const buyerEmail = getAuthenticatedBuyerEmail(res);
     if (!buyerEmail) {
-      return res.status(400).json({
+      return res.status(401).json({
         success: false,
-        message: "Buyer email is required.",
+        message: "Please sign in to view your orders.",
       });
     }
 
     const orders = await Order.find({ buyerEmail })
+      .select("_id title amount paymentStatus status isVerified createdAt")
       .sort({ createdAt: -1 })
       .lean();
     return res.status(200).json({
@@ -114,21 +111,16 @@ const getOrders = async (
 };
 
 const getDownloads = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = String(
-      (req as any).user?.email ||
-      req.query.email ||
-      req.headers["x-user-email"] ||
-      "",
-    ).trim().toLowerCase();
+    const buyerEmail = getAuthenticatedBuyerEmail(res);
     if (!buyerEmail) {
-      return res.status(400).json({
+      return res.status(401).json({
         success: false,
-        message: "Buyer email is required.",
+        message: "Please sign in to view your downloads.",
       });
     }
 
@@ -137,7 +129,12 @@ const getDownloads = async (
       paymentStatus: "paid",
       status: "completed",
       isVerified: true,
-    }).sort({ createdAt: -1 }).lean();
+    })
+      .select(
+        "_id productId title thumbnail amount fileType paymentStatus status isVerified createdAt",
+      )
+      .sort({ createdAt: -1 })
+      .lean();
 
     return res.status(200).json({
       success: true,
@@ -154,20 +151,15 @@ const downloadProduct = async (
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = String(
-      (req as any).user?.email ||
-      req.query.email ||
-      req.headers["x-user-email"] ||
-      "",
-    ).trim().toLowerCase();
+    const buyerEmail = getAuthenticatedBuyerEmail(res);
     const rawProductId = Array.isArray(req.params.productId)
       ? req.params.productId[0]
       : req.params.productId;
 
     if (!buyerEmail) {
-      return res.status(400).json({
+      return res.status(401).json({
         success: false,
-        message: "Buyer email is required.",
+        message: "Please sign in to download your purchase.",
       });
     }
     if (!mongoose.isValidObjectId(rawProductId)) {
