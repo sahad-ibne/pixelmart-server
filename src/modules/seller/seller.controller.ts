@@ -1,0 +1,76 @@
+import { NextFunction, Request, Response } from "express";
+import { SellerService } from "./seller.service.js";
+
+const getSellerEmail = (res: Response): string | null => {
+  const email: unknown = res.locals.authenticatedEmail;
+  return typeof email === "string" && email.trim()
+    ? email.trim().toLowerCase()
+    : null;
+};
+
+const getPositiveIntegerQuery = (
+  value: unknown,
+  fallback: number,
+): number | null => {
+  if (value === undefined) return fallback;
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+const getDashboard = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const sellerEmail = getSellerEmail(res);
+    if (!sellerEmail) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to view your seller overview.",
+      });
+    }
+
+    const data = await SellerService.getDashboard(sellerEmail);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getEarnings = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const sellerEmail = getSellerEmail(res);
+    if (!sellerEmail) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to view your earnings.",
+      });
+    }
+
+    const page = getPositiveIntegerQuery(req.query.page, 1);
+    const limit = getPositiveIntegerQuery(req.query.limit, 25);
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be positive and limit must be between 1 and 100.",
+      });
+    }
+
+    const data = await SellerService.getEarnings(sellerEmail, page, limit);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const SellerController = {
+  getDashboard,
+  getEarnings,
+};

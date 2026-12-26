@@ -1,0 +1,261 @@
+import mongoose, { type PipelineStage } from "mongoose";
+import { Order } from "../order/order.model.js";
+import { Product } from "../product/product.model.js";
+
+const getVerifiedSaleStages = (sellerEmail: string): PipelineStage[] => [
+  {
+    $match: {
+      sellerEmail,
+      paymentStatus: "paid",
+      status: "completed",
+      isVerified: true,
+    },
+  },
+  {
+    $set: {
+      earningDate: { $ifNull: ["$validatedAt", "$createdAt"] },
+      grossAmount: { $round: ["$amount", 2] },
+    },
+  },
+  {
+    $set: {
+      platformCommission: {
+        $round: [{ $multiply: ["$grossAmount", 0.1] }, 2],
+      },
+      netEarnings: {
+        $subtract: [
+          "$grossAmount",
+          { $round: [{ $multiply: ["$grossAmount", 0.1] }, 2] },
+        ],
+      },
+    },
+  },
+];
+
+interface DashboardSales {
+  summary: {
+    totalSales: number;
+    grossRevenue: number;
+    platformCommission: number;
+    estimatedEarnings: number;
+  }[];
+  monthly: {
+    _id: { year: number; monthNumber: number };
+    gross: number;
+    net: number;
+  }[];
+  bestSelling: {
+    _id: mongoose.Types.ObjectId;
+    title: string;
+    salesCount: number;
+  }[];
+}
+
+interface EarningsHistoryRow {
+  _id: mongoose.Types.ObjectId;
+  productId: mongoose.Types.ObjectId;
+  title: string;
+  grossAmount: number;
+  platformCommission: number;
+  netEarnings: number;
+  earningDate: Date;
+}
+
+interface EarningsResult {
+  summary: {
+    totalSales: number;
+    grossRevenue: number;
+    platformCommission: number;
+    estimatedEarnings: number;
+  }[];
+  history: EarningsHistoryRow[];
+  total: { count: number }[];
+}
+
+const getDashboard = async (sellerEmail: string) => {
+  const [products, salesResults] = await Promise.all([
+    Product.find({ creatorEmail: sellerEmail })
+      .select(
+        "title category regularPrice discountPrice status averageRating createdAt",
+      )
+      .sort({ createdAt: -1 })
+      .lean(),
+    Order.aggregate<DashboardSales>([
+      ...getVerifiedSaleStages(sellerEmail),
+      {
+        $facet: {
+          summary: [
+            {
+              $group: {
+                _id: null,
+                totalSales: { $sum: 1 },
+                grossRevenue: { $sum: "$grossAmount" },
+                platformCommission: { $sum: "$platformCommission" },
+                estimatedEarnings: { $sum: "$netEarnings" },
+              },
+            },
+            { $project: { _id: 0 } },
+          ],
+          monthly: [
+            {
+              $group: {
+                _id: {
+                  year: { $year: "$earningDate" },
+                  monthNumber: { $month: "$earningDate" },
+                },
+                gross: { $sum: "$grossAmount" },
+                net: { $sum: "$netEarnings" },
+              },
+            },
+            { $sort: { "_id.year": 1, "_id.monthNumber": 1 } },
+          ],
+          bestSelling: [
+            {
+              $group: {
+                _id: "$productId",
+                title: { $first: "$title" },
+                salesCount: { $sum: 1 },
+              },
+            },
+            { $sort: { salesCount: -1, title: 1 } },
+            { $limit: 5 },
+          ],
+        },
+      },
+    ]),
+  ]);
+
+  const sales = salesResults[0];
+  const summary = sales?.summary[0] || {
+    totalSales: 0,
+    grossRevenue: 0,
+    platformCommission: 0,
+    estimatedEarnings: 0,
+  };
+  const productById = new Map(
+    products.map((product) => [String(product._id), product]),
+  );
+
+  return {
+    stats: {
+      totalProducts: products.length,
+      approvedProducts: products.filter(
+        (product) => product.status === "Approved",
+      ).length,
+      pendingProducts: products.filter(
+        (product) => product.status === "Pending",
+      ).length,
+      rejectedProducts: products.filter(
+        (product) => product.status === "Rejected",
+      ).length,
+      totalSales: summary.totalSales,
+      grossRevenue: summary.grossRevenue,
+      platformCommission: summary.platformCommission,
+      estimatedEarnings: summary.estimatedEarnings,
+      averageRating:
+        products.length > 0
+          ? products.reduce(
+              (total, product) => total + Number(product.averageRating || 0),
+              0,
+            ) / products.length
+          : 0,
+    },
+    monthly: (sales?.monthly || []).slice(-6).map((month) => ({
+      month: new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        year: "2-digit",
+        timeZone: "UTC",
+      }).format(
+        new Date(Date.UTC(month._id.year, month._id.monthNumber - 1, 1)),
+      ),
+      gross: month.gross,
+      net: month.net,
+    })),
+    bestSelling: (sales?.bestSelling || []).map((sale) => {
+      const product = productById.get(String(sale._id));
+      return {
+        _id: String(sale._id),
+        title: sale.title,
+        category: product?.category || "Unknown",
+        regularPrice: product?.regularPrice || 0,
+        discountPrice: product?.discountPrice,
+        salesCount: sale.salesCount,
+      };
+    }),
+  };
+};
+
+const getEarnings = async (
+  sellerEmail: string,
+  page: number,
+  limit: number,
+) => {
+  const [result] = await Order.aggregate<EarningsResult>([
+    ...getVerifiedSaleStages(sellerEmail),
+    {
+      $facet: {
+        summary: [
+          {
+            $group: {
+              _id: null,
+              totalSales: { $sum: 1 },
+              grossRevenue: { $sum: "$grossAmount" },
+              platformCommission: { $sum: "$platformCommission" },
+              estimatedEarnings: { $sum: "$netEarnings" },
+            },
+          },
+          { $project: { _id: 0 } },
+        ],
+        history: [
+          { $sort: { earningDate: -1, _id: -1 } },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          {
+            $project: {
+              _id: 1,
+              productId: 1,
+              title: 1,
+              grossAmount: 1,
+              platformCommission: 1,
+              netEarnings: 1,
+              earningDate: 1,
+            },
+          },
+        ],
+        total: [{ $count: "count" }],
+      },
+    },
+  ]);
+
+  const summary = result?.summary[0] || {
+    totalSales: 0,
+    grossRevenue: 0,
+    platformCommission: 0,
+    estimatedEarnings: 0,
+  };
+  const total = result?.total[0]?.count || 0;
+
+  return {
+    summary,
+    history: (result?.history || []).map((order) => ({
+      orderId: String(order._id),
+      productId: String(order.productId),
+      title: order.title,
+      grossAmount: order.grossAmount,
+      platformCommission: order.platformCommission,
+      netEarnings: order.netEarnings,
+      validatedAt: order.earningDate,
+    })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+export const SellerService = {
+  getDashboard,
+  getEarnings,
+};
