@@ -3,6 +3,8 @@ import { Product } from "../product/product.model.js";
 import { Order } from "../order/order.model.js";
 import { DownloadLog } from "../download/download.model.js";
 import { User } from "../user/user.model.js";
+import { Review } from "../review/review.model.js";
+import { ReviewService } from "../review/review.service.js";
 
 import { ObjectId } from "mongodb";
 
@@ -824,6 +826,95 @@ const getOrderDetailsForAdmin = async (
   };
 };
 
+const getReviewsForAdmin = async (page: number, limit: number) => {
+  const filter = { isRemoved: { $ne: true } };
+  const [reviews, total] = await Promise.all([
+    Review.find(filter)
+      .select("_id productId reviewerName rating comment createdAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Review.countDocuments(filter),
+  ]);
+  const productIds = Array.from(
+    new Set(reviews.map((review) => String(review.productId))),
+  );
+  const products = productIds.length
+    ? await Product.find({ _id: { $in: productIds } })
+        .select("title category")
+        .lean()
+    : [];
+  const productById = new Map(
+    products.map((product) => [String(product._id), product]),
+  );
+
+  return {
+    reviews: reviews.map((review) => {
+      const product = productById.get(String(review.productId));
+      return {
+        _id: String(review._id),
+        reviewerName: review.reviewerName,
+        productId: String(review.productId),
+        productName: product?.title || "Unavailable product",
+        productCategory: product?.category || "",
+        rating: review.rating,
+        comment: review.comment,
+        createdAt: review.createdAt || null,
+      };
+    }),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+type AdminReviewRemovalResult =
+  | { error: string; code: 400 | 404 }
+  | { data: { reviewId: string; productId: string } };
+
+const removeReviewForAdmin = async (
+  id: string,
+  adminEmail: string,
+  reason: string,
+): Promise<AdminReviewRemovalResult> => {
+  if (!mongoose.isValidObjectId(id)) {
+    return { error: "Invalid review ID.", code: 400 as const };
+  }
+
+  const review = await Review.findOneAndUpdate(
+    { _id: id, isRemoved: { $ne: true } },
+    {
+      $set: {
+        isRemoved: true,
+        moderationReason: reason,
+        moderatedBy: adminEmail,
+        moderatedAt: new Date(),
+        reviewerName: "Removed by moderation",
+        comment: "",
+      },
+    },
+    { new: true },
+  );
+  if (!review) {
+    return {
+      error: "Review not found or already removed.",
+      code: 404 as const,
+    };
+  }
+
+  await ReviewService.recalculateProductRating(review.productId);
+  return {
+    data: {
+      reviewId: String(review._id),
+      productId: String(review.productId),
+    },
+  };
+};
+
 export const AdminService = {
   getOverviewStats,
   getUsersForAdmin,
@@ -831,4 +922,6 @@ export const AdminService = {
   updateUserBlockStatus,
   getOrdersForAdmin,
   getOrderDetailsForAdmin,
+  getReviewsForAdmin,
+  removeReviewForAdmin,
 };

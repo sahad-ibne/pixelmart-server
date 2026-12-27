@@ -1,6 +1,15 @@
 // admin.controller.ts
 import { Request, Response, NextFunction } from "express";
+import mongoose from "mongoose";
 import { AdminService } from "./admin.service.js";
+
+const REVIEW_REMOVAL_REASON_CATEGORIES = new Set([
+  "Spam or misleading content",
+  "Harassment or abusive language",
+  "Off-topic or irrelevant",
+  "Personal or confidential information",
+  "Other policy violation",
+]);
 
 const getOverview = async (
   _req: Request,
@@ -127,6 +136,95 @@ const getOrderDetails = async (
   }
 };
 
+const getReviews = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsePositiveInteger = (value: unknown, fallback: number) => {
+      if (value === undefined) return fallback;
+      if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+    };
+    const page = parsePositiveInteger(req.query.page, 1);
+    const limit = parsePositiveInteger(req.query.limit, 25);
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be positive and limit must be between 1 and 100.",
+      });
+    }
+
+    const data = await AdminService.getReviewsForAdmin(page, limit);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const removeReview = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid review ID.",
+      });
+    }
+
+    const reasonCategory =
+      typeof req.body?.reasonCategory === "string"
+        ? req.body.reasonCategory.trim()
+        : "";
+    const reasonDetails =
+      typeof req.body?.reasonDetails === "string"
+        ? req.body.reasonDetails.trim()
+        : "";
+    const reason = `${reasonCategory}: ${reasonDetails}`;
+    if (
+      !REVIEW_REMOVAL_REASON_CATEGORIES.has(reasonCategory) ||
+      reasonDetails.length < 10 ||
+      reasonDetails.length > 450 ||
+      reason.length > 500
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Choose a moderation reason and provide 10 to 450 characters of details.",
+      });
+    }
+
+    const adminEmail: unknown = res.locals.authenticatedEmail;
+    if (typeof adminEmail !== "string" || !adminEmail.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to moderate reviews.",
+      });
+    }
+
+    const result = await AdminService.removeReviewForAdmin(
+      id,
+      adminEmail.trim().toLowerCase(),
+      reason,
+    );
+    if ("error" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Review removed.",
+      data: result.data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const AdminController = {
   getOverview,
   getUsers,
@@ -134,4 +232,6 @@ export const AdminController = {
   changeUserStatus,
   getOrders,
   getOrderDetails,
+  getReviews,
+  removeReview,
 };

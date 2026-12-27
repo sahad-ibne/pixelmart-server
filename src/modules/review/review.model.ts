@@ -19,6 +19,10 @@ const reviewSchema = new Schema<IReview>(
     },
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, required: true, trim: true, maxlength: 1000 },
+    isRemoved: { type: Boolean, default: false, index: true },
+    moderationReason: { type: String, default: "", trim: true, maxlength: 500 },
+    moderatedBy: { type: String, default: "", lowercase: true, trim: true },
+    moderatedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

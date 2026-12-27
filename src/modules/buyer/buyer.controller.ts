@@ -63,7 +63,10 @@ const getOverview = async (
       accessedAt: download.accessedAt || null,
     }));
 
-    const totalReviews = await Review.countDocuments({ buyerEmail });
+    const totalReviews = await Review.countDocuments({
+      buyerEmail,
+      isRemoved: { $ne: true },
+    });
 
     return res.status(200).json({
       success: true,

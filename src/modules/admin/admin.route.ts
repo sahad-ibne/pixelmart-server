@@ -10,6 +10,19 @@ router.get("/users", AdminController.getUsers);
 router.put("/users/:id/role", AdminController.changeUserRole);
 router.put("/users/:id/status", AdminController.changeUserStatus);
 
+router.get(
+  "/reviews",
+  requireAuthenticatedUser,
+  requireAdmin,
+  AdminController.getReviews,
+);
+router.delete(
+  "/reviews/:id",
+  requireAuthenticatedUser,
+  requireAdmin,
+  AdminController.removeReview,
+);
+
 // Order Management (read-only monitoring; Admins must not manually mark unverified orders as paid)
 router.get(
   "/orders",

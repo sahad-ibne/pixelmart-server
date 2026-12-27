@@ -414,6 +414,7 @@ const getReviews = async (
     : products.map((product) => product._id);
   const reviewFilter: Record<string, unknown> = {
     productId: { $in: productIds },
+    isRemoved: { $ne: true },
   };
   if (rating !== undefined) reviewFilter.rating = rating;
 

@@ -157,7 +157,10 @@ const getProductById = async (id: string) => {
   const product = await Product.findOne({ _id: id, status: "Approved" }).lean();
   if (!product) return null;
 
-  const reviewDocs = await Review.find({ productId: product._id })
+  const reviewDocs = await Review.find({
+    productId: product._id,
+    isRemoved: { $ne: true },
+  })
     .sort({ createdAt: -1 })
     .lean();
 

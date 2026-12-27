@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Order } from "../order/order.model.js";
 import { Product } from "../product/product.model.js";
 import { Review } from "./review.model.js";
+import { ReviewService } from "./review.service.js";
 
 const getBuyerEmail = (req: Request) =>
   String(
@@ -12,30 +13,6 @@ const getBuyerEmail = (req: Request) =>
     req.headers["x-user-email"] ||
     "",
   ).trim().toLowerCase();
-
-const recalculateProductRating = async (productId: mongoose.Types.ObjectId) => {
-  const stats = await Review.aggregate([
-    { $match: { productId } },
-    {
-      $group: {
-        _id: "$productId",
-        averageRating: { $avg: "$rating" },
-        ratingCount: { $sum: 1 },
-      },
-    },
-  ]);
-  await Product.updateOne(
-    { _id: productId },
-    {
-      $set: {
-        averageRating: stats[0]?.averageRating
-          ? Number(stats[0].averageRating.toFixed(1))
-          : 0,
-        ratingCount: stats[0]?.ratingCount || 0,
-      },
-    },
-  );
-};
 
 const getMyReviews = async (
   req: Request,
@@ -87,7 +64,7 @@ const getMyReviews = async (
         category: product.category,
       }));
 
-    const reviews = await Review.find({ buyerEmail })
+    const reviews = await Review.find({ buyerEmail, isRemoved: { $ne: true } })
       .populate("productId", "title thumbnail category")
       .sort({ createdAt: -1 })
       .lean();
@@ -191,7 +168,7 @@ const createReview = async (
       rating,
       comment,
     });
-    await recalculateProductRating(review.productId);
+    await ReviewService.recalculateProductRating(review.productId);
 
     return res.status(201).json({
       success: true,
@@ -239,7 +216,11 @@ const updateReview = async (
       });
     }
 
-    const review = await Review.findOne({ _id: id, buyerEmail });
+    const review = await Review.findOne({
+      _id: id,
+      buyerEmail,
+      isRemoved: { $ne: true },
+    });
     if (!review) {
       return res.status(404).json({
         success: false,
@@ -249,7 +230,7 @@ const updateReview = async (
     review.rating = rating;
     review.comment = comment;
     await review.save();
-    await recalculateProductRating(review.productId);
+    await ReviewService.recalculateProductRating(review.productId);
 
     return res.status(200).json({
       success: true,
@@ -277,7 +258,11 @@ const deleteReview = async (
       });
     }
 
-    const review = await Review.findOne({ _id: id, buyerEmail });
+    const review = await Review.findOne({
+      _id: id,
+      buyerEmail,
+      isRemoved: { $ne: true },
+    });
     if (!review) {
       return res.status(404).json({
         success: false,
@@ -287,7 +272,7 @@ const deleteReview = async (
 
     const productId = review.productId;
     await review.deleteOne();
-    await recalculateProductRating(productId);
+    await ReviewService.recalculateProductRating(productId);
 
     return res.status(200).json({
       success: true,
