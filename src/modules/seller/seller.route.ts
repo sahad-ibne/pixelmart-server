@@ -21,5 +21,12 @@ router.get(
   requireSeller,
   SellerController.getEarnings,
 );
+router.get(
+  "/reviews",
+  requireAuthenticatedUser,
+  requireActiveUser,
+  requireSeller,
+  SellerController.getReviews,
+);
 
 export const SellerRoutes = router;

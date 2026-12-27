@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from "express";
+import mongoose from "mongoose";
 import { SellerService } from "./seller.service.js";
 
 const getSellerEmail = (res: Response): string | null => {
@@ -108,8 +109,71 @@ const getPublicProfile = async (
   }
 };
 
+const getReviews = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const sellerEmail = getSellerEmail(res);
+    if (!sellerEmail) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to view your product reviews.",
+      });
+    }
+
+    const page = getPositiveIntegerQuery(req.query.page, 1);
+    const limit = getPositiveIntegerQuery(req.query.limit, 25);
+    const rawProductId = req.query.productId;
+    const productId =
+      typeof rawProductId === "string" && rawProductId !== "All"
+        ? rawProductId
+        : undefined;
+    const rawRating = req.query.rating;
+    const rating =
+      typeof rawRating === "string" && rawRating !== "All"
+        ? Number(rawRating)
+        : undefined;
+    const invalidProductId =
+      rawProductId !== undefined &&
+      (typeof rawProductId !== "string" ||
+        (rawProductId !== "All" && !mongoose.isValidObjectId(rawProductId)));
+    const invalidRating =
+      rawRating !== undefined &&
+      (typeof rawRating !== "string" ||
+        (rawRating !== "All" && !/^[1-5]$/.test(rawRating)));
+
+    if (
+      page === null ||
+      limit === null ||
+      limit > 100 ||
+      invalidProductId ||
+      invalidRating
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Page and limit must be positive, product ID must be valid, and rating must be between 1 and 5.",
+      });
+    }
+
+    const data = await SellerService.getReviews(
+      sellerEmail,
+      page,
+      limit,
+      productId,
+      rating,
+    );
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const SellerController = {
   getDashboard,
   getEarnings,
   getPublicProfile,
+  getReviews,
 };

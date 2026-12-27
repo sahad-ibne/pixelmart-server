@@ -1,6 +1,7 @@
 import mongoose, { type PipelineStage } from "mongoose";
 import { Order } from "../order/order.model.js";
 import { Product } from "../product/product.model.js";
+import { Review } from "../review/review.model.js";
 import { User } from "../user/user.model.js";
 
 const getVerifiedSaleStages = (sellerEmail: string): PipelineStage[] => [
@@ -395,8 +396,67 @@ const getPublicProfile = async (
   };
 };
 
+const getReviews = async (
+  sellerEmail: string,
+  page: number,
+  limit: number,
+  productId?: string,
+  rating?: number,
+) => {
+  const products = await Product.find({ creatorEmail: sellerEmail })
+    .select("title")
+    .sort({ title: 1 })
+    .lean();
+  const productIds = productId
+    ? products.some((product) => String(product._id) === productId)
+      ? [new mongoose.Types.ObjectId(productId)]
+      : []
+    : products.map((product) => product._id);
+  const reviewFilter: Record<string, unknown> = {
+    productId: { $in: productIds },
+  };
+  if (rating !== undefined) reviewFilter.rating = rating;
+
+  const [reviews, total] = await Promise.all([
+    Review.find(reviewFilter)
+      .select("reviewerName productId rating comment createdAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Review.countDocuments(reviewFilter),
+  ]);
+  const productTitleById = new Map(
+    products.map((product) => [String(product._id), product.title]),
+  );
+
+  return {
+    products: products.map((product) => ({
+      productId: String(product._id),
+      title: product.title,
+    })),
+    reviews: reviews.map((review) => ({
+      _id: String(review._id),
+      reviewerName: review.reviewerName,
+      productId: String(review.productId),
+      productTitle:
+        productTitleById.get(String(review.productId)) || "Digital product",
+      rating: review.rating,
+      comment: review.comment,
+      createdAt: review.createdAt || null,
+    })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
 export const SellerService = {
   getDashboard,
   getEarnings,
   getPublicProfile,
+  getReviews,
 };
