@@ -269,6 +269,65 @@ const getEarnings = async (
   };
 };
 
+const getFeaturedCreators = async (limit: number) => {
+  const sellers = await User.find({
+    role: { $in: ["Seller", "seller"] },
+  })
+    .select("_id name email image status isBlocked banned isVerifiedSeller")
+    .lean();
+  const activeSellers = sellers.filter(
+    (seller) => !isBlockedSellerProfile(seller),
+  );
+  const sellerEmails = activeSellers
+    .map((seller) => String(seller.email || "").trim().toLowerCase())
+    .filter(Boolean);
+
+  if (sellerEmails.length === 0) return [];
+
+  const productCounts = await Product.aggregate<{
+    _id: string;
+    publishedProductCount: number;
+  }>([
+    {
+      $match: {
+        creatorEmail: { $in: sellerEmails },
+        status: "Approved",
+      },
+    },
+    {
+      $group: {
+        _id: "$creatorEmail",
+        publishedProductCount: { $sum: 1 },
+      },
+    },
+  ]);
+  const countByEmail = new Map(
+    productCounts.map((row) => [
+      row._id.toLowerCase(),
+      row.publishedProductCount,
+    ]),
+  );
+
+  return activeSellers
+    .map((seller) => {
+      const email = String(seller.email || "").trim().toLowerCase();
+      return {
+        _id: String(seller._id),
+        name: seller.name || email.split("@")[0] || "PixelMart creator",
+        image: seller.image || "",
+        publishedProductCount: countByEmail.get(email) || 0,
+        isVerifiedSeller: Boolean(seller.isVerifiedSeller),
+      };
+    })
+    .filter((seller) => seller.publishedProductCount > 0)
+    .sort(
+      (a, b) =>
+        b.publishedProductCount - a.publishedProductCount ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, limit);
+};
+
 const getPublicProfile = async (
   identifier: string,
   page: number,
@@ -458,6 +517,7 @@ const getReviews = async (
 export const SellerService = {
   getDashboard,
   getEarnings,
+  getFeaturedCreators,
   getPublicProfile,
   getReviews,
 };

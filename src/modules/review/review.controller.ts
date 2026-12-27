@@ -80,6 +80,50 @@ const getMyReviews = async (
   }
 };
 
+const getFeaturedReviews = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const reviews = await ReviewService.getFeaturedReviews(8);
+    return res.status(200).json({
+      success: true,
+      data: { reviews },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getFeaturedReviewDetails = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid review ID.",
+      });
+    }
+
+    const data = await ReviewService.getFeaturedReviewDetails(id);
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "Review not found.",
+      });
+    }
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const createReview = async (
   req: Request,
   res: Response,
@@ -284,6 +328,8 @@ const deleteReview = async (
 };
 
 export const ReviewController = {
+  getFeaturedReviews,
+  getFeaturedReviewDetails,
   getMyReviews,
   createReview,
   updateReview,

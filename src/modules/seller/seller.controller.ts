@@ -109,6 +109,30 @@ const getPublicProfile = async (
   }
 };
 
+const getFeaturedCreators = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const limit = getPositiveIntegerQuery(req.query.limit, 6);
+    if (limit === null || limit > 12) {
+      return res.status(400).json({
+        success: false,
+        message: "Limit must be between 1 and 12.",
+      });
+    }
+
+    const creators = await SellerService.getFeaturedCreators(limit);
+    return res.status(200).json({
+      success: true,
+      data: { creators },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getReviews = async (
   req: Request,
   res: Response,
@@ -174,6 +198,7 @@ const getReviews = async (
 export const SellerController = {
   getDashboard,
   getEarnings,
+  getFeaturedCreators,
   getPublicProfile,
   getReviews,
 };
