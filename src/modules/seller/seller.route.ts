@@ -6,6 +6,7 @@ import { SellerController } from "./seller.controller.js";
 
 const router = Router();
 
+router.get("/public/:identifier", SellerController.getPublicProfile);
 router.get(
   "/dashboard",
   requireAuthenticatedUser,

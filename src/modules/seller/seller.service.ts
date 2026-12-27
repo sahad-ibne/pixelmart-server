@@ -1,6 +1,7 @@
 import mongoose, { type PipelineStage } from "mongoose";
 import { Order } from "../order/order.model.js";
 import { Product } from "../product/product.model.js";
+import { User } from "../user/user.model.js";
 
 const getVerifiedSaleStages = (sellerEmail: string): PipelineStage[] => [
   {
@@ -32,6 +33,15 @@ const getVerifiedSaleStages = (sellerEmail: string): PipelineStage[] => [
   },
 ];
 
+const isBlockedSellerProfile = (user: {
+  status?: string;
+  isBlocked?: boolean;
+  banned?: boolean;
+}) =>
+  String(user.status || "").toLowerCase() === "blocked" ||
+  user.isBlocked === true ||
+  user.banned === true;
+
 interface DashboardSales {
   summary: {
     totalSales: number;
@@ -55,6 +65,7 @@ interface EarningsHistoryRow {
   _id: mongoose.Types.ObjectId;
   productId: mongoose.Types.ObjectId;
   title: string;
+  quantity: number;
   grossAmount: number;
   platformCommission: number;
   netEarnings: number;
@@ -215,6 +226,7 @@ const getEarnings = async (
               _id: 1,
               productId: 1,
               title: 1,
+              quantity: { $literal: 1 },
               grossAmount: 1,
               platformCommission: 1,
               netEarnings: 1,
@@ -241,6 +253,7 @@ const getEarnings = async (
       orderId: String(order._id),
       productId: String(order.productId),
       title: order.title,
+      quantity: order.quantity,
       grossAmount: order.grossAmount,
       platformCommission: order.platformCommission,
       netEarnings: order.netEarnings,
@@ -255,7 +268,135 @@ const getEarnings = async (
   };
 };
 
+const getPublicProfile = async (
+  identifier: string,
+  page: number,
+  limit: number,
+) => {
+  const normalizedIdentifier = identifier.trim();
+  const sellerIdentifiers: Record<string, string>[] = [
+    { authUserId: normalizedIdentifier },
+  ];
+  if (mongoose.isValidObjectId(normalizedIdentifier)) {
+    sellerIdentifiers.push({ _id: normalizedIdentifier });
+  } else {
+    sellerIdentifiers.push({ email: normalizedIdentifier.toLowerCase() });
+  }
+
+  const user = await User.findOne({
+    $or: sellerIdentifiers,
+  })
+    .select(
+      "name email role status isBlocked banned image bio storeName website location isVerifiedSeller createdAt",
+    )
+    .lean();
+
+  if (user && isBlockedSellerProfile(user)) return null;
+
+  let sellerEmail =
+    user && String(user.role || "").toLowerCase() === "seller"
+      ? user.email
+      : null;
+  let fallbackProduct: {
+    creatorEmail: string;
+    creatorName: string;
+  } | null = null;
+
+  if (!sellerEmail) {
+    fallbackProduct = await Product.findOne({
+      sellerId: normalizedIdentifier,
+      status: "Approved",
+    })
+      .select("creatorEmail creatorName")
+      .lean();
+
+    if (!fallbackProduct) {
+      const ownerEmail =
+        user?.email ||
+        (normalizedIdentifier.includes("@")
+          ? normalizedIdentifier.toLowerCase()
+          : "");
+      if (ownerEmail) {
+        fallbackProduct = await Product.findOne({
+          creatorEmail: ownerEmail,
+          status: "Approved",
+        })
+          .select("creatorEmail creatorName")
+          .lean();
+      }
+    }
+
+    sellerEmail = fallbackProduct?.creatorEmail || null;
+  }
+
+  if (!sellerEmail) return null;
+
+  const productFilter = {
+    creatorEmail: sellerEmail,
+    status: "Approved" as const,
+  };
+  const [products, total] = await Promise.all([
+    Product.find(productFilter)
+      .select(
+        "title category shortDescription thumbnail regularPrice discountPrice tags fileType fileSize averageRating ratingCount salesCount createdAt updatedAt",
+      )
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Product.countDocuments(productFilter),
+  ]);
+
+  return {
+    seller: {
+      _id: user && String(user.role || "").toLowerCase() === "seller"
+        ? String(user._id)
+        : normalizedIdentifier,
+      name:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.name
+          : fallbackProduct?.creatorName || "Seller",
+      image:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.image || ""
+          : "",
+      bio:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.bio || ""
+          : "",
+      storeName:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.storeName || ""
+          : "",
+      website:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.website || ""
+          : "",
+      location:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.location || ""
+          : "",
+      isVerifiedSeller:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? Boolean(user.isVerifiedSeller)
+          : false,
+      createdAt:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? user.createdAt || null
+          : null,
+    },
+    products,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
 export const SellerService = {
   getDashboard,
   getEarnings,
+  getPublicProfile,
 };

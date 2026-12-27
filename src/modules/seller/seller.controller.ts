@@ -70,7 +70,46 @@ const getEarnings = async (
   }
 };
 
+const getPublicProfile = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const identifier = Array.isArray(req.params.identifier)
+      ? req.params.identifier[0]
+      : req.params.identifier;
+    const page = getPositiveIntegerQuery(req.query.page, 1);
+    const limit = getPositiveIntegerQuery(req.query.limit, 12);
+    if (!identifier) {
+      return res.status(400).json({
+        success: false,
+        message: "A seller identifier is required.",
+      });
+    }
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be positive and limit must be between 1 and 100.",
+      });
+    }
+
+    const data = await SellerService.getPublicProfile(identifier, page, limit);
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "Seller profile not found.",
+      });
+    }
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const SellerController = {
   getDashboard,
   getEarnings,
+  getPublicProfile,
 };

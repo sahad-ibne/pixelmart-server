@@ -227,7 +227,9 @@ const createProduct = async (
       tags,
       fileType: normalizedFileType,
       fileSize: parsedFileSize,
-      sellerId: body.sellerId,
+      sellerId: res.locals.currentUser?._id
+        ? String(res.locals.currentUser._id)
+        : undefined,
       creatorName,
       creatorEmail,
     });
