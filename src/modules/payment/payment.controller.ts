@@ -194,36 +194,6 @@ const createCheckoutSession = async (
         message: "Please sign in before starting checkout.",
       });
     }
-    const users = mongoose.connection.db?.collection("users");
-    const buyer = users
-      ? await users.findOne({ email: buyerEmail })
-      : null;
-    if (!buyer) {
-      return res.status(404).json({
-        success: false,
-        message: "Buyer account not found.",
-      });
-    }
-    if (String(buyer.role || "buyer").toLowerCase() !== "buyer") {
-      return res.status(403).json({
-        success: false,
-        message: "Only buyer accounts can purchase products.",
-      });
-    }
-
-    const isBlocked = Boolean(
-      buyer.isBlocked === true ||
-      buyer.banned === true ||
-      String(buyer.status || "").toLowerCase() === "blocked",
-    );
-    if (isBlocked) {
-      return res.status(403).json({
-        success: false,
-        code: "USER_BLOCKED",
-        message: "Your account has been blocked by an Admin.",
-      });
-    }
-
     if (
       items.some(
         (id) => typeof id !== "string" || !mongoose.isValidObjectId(id),

@@ -5,7 +5,7 @@ function isUserBlocked(user: Record<string, unknown>): boolean {
   return Boolean(
     user.isBlocked === true ||
       user.banned === true ||
-      String(user.status || "").toLowerCase() === "blocked",
+    String(user.status || "").toLowerCase() !== "active",
   );
 }
 
@@ -57,7 +57,7 @@ async function resolveAuthenticatedUser(
   return { ok: true, user: userRecord };
 }
 
-export const requireAdmin = async (
+const requireRole = (role: "admin" | "seller" | "buyer") => async (
   _req: Request,
   res: Response,
   next: NextFunction,
@@ -72,10 +72,10 @@ export const requireAdmin = async (
       });
     }
 
-    if (String(resolved.user.role || "").toLowerCase() !== "admin") {
+    if (String(resolved.user.role || "").toLowerCase() !== role) {
       return res.status(403).json({
         success: false,
-        message: "Forbidden. Admin access required.",
+        message: `Forbidden. ${role[0].toUpperCase()}${role.slice(1)} access required.`,
       });
     }
 
@@ -86,31 +86,6 @@ export const requireAdmin = async (
   }
 };
 
-export const requireSeller = async (
-  _req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const resolved = await resolveAuthenticatedUser(res);
-    if (!resolved.ok) {
-      return res.status(resolved.code).json({
-        success: false,
-        ...(resolved.errorCode ? { code: resolved.errorCode } : {}),
-        message: resolved.error,
-      });
-    }
-
-    if (String(resolved.user.role || "").toLowerCase() !== "seller") {
-      return res.status(403).json({
-        success: false,
-        message: "Forbidden. Only approved sellers can access seller features.",
-      });
-    }
-
-    res.locals.currentUser = resolved.user;
-    return next();
-  } catch (error) {
-    return next(error);
-  }
-};
+export const verifyAdmin = requireRole("admin");
+export const verifySeller = requireRole("seller");
+export const verifyBuyer = requireRole("buyer");

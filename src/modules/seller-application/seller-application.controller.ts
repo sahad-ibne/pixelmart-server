@@ -130,7 +130,13 @@ const reviewApplication = async (
   next: NextFunction,
 ) => {
   try {
-    const adminEmail = getAuthenticatedEmail(res) || "admin@pixelmart.local";
+    const adminEmail = getAuthenticatedEmail(res);
+    if (!adminEmail) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid administrator session is required.",
+      });
+    }
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const { status, rejectionReason } = req.body || {};
 

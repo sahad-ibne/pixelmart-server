@@ -33,6 +33,18 @@ const getUserByEmail = async (
       return;
     }
 
+    const authenticatedEmail: unknown = res.locals.authenticatedEmail;
+    if (
+      typeof authenticatedEmail !== "string" ||
+      authenticatedEmail.trim().toLowerCase() !== email
+    ) {
+      res.status(403).json({
+        success: false,
+        message: "You can only view your own user profile.",
+      });
+      return;
+    }
+
     const result = await UserService.getUserByEmail(email);
     if (!result) {
       res.status(404).json({
@@ -99,16 +111,41 @@ const updateMyProfile = async (
   }
 };
 
-const createUser = async (req: Request, res: Response, next: NextFunction) => {
+const createUser = async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await UserService.createUser(req.body);
+    const sessionUser: unknown = res.locals.authenticatedUser;
+    if (
+      typeof sessionUser !== "object" ||
+      sessionUser === null ||
+      !("id" in sessionUser) ||
+      typeof sessionUser.id !== "string" ||
+      !("name" in sessionUser) ||
+      typeof sessionUser.name !== "string" ||
+      !("email" in sessionUser) ||
+      typeof sessionUser.email !== "string"
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid Better Auth session is required.",
+      });
+    }
 
-    res.status(201).json({
+    const result = await UserService.createUser({
+      id: sessionUser.id,
+      name: sessionUser.name,
+      email: sessionUser.email,
+      image:
+        "image" in sessionUser && typeof sessionUser.image === "string"
+          ? sessionUser.image
+          : undefined,
+    });
+
+    return res.status(201).json({
       success: true,
       data: result,
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 

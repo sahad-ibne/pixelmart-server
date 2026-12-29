@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { bearer } from "better-auth/plugins";
 import { MongoClient } from "mongodb";
 import env from "../config/env.js";
 
@@ -40,4 +41,5 @@ export const auth = betterAuth({
     enabled: true,
   },
   socialProviders: {},
+  plugins: [bearer()],
 });

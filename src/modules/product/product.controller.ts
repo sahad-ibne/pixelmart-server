@@ -90,21 +90,12 @@ const createProduct = async (
         ? body.fullDescription.trim()
         : "";
 
-    const creatorEmail = String(
-      res.locals.authenticatedEmail ||
-        body.creatorEmail ||
-        body.sellerEmail ||
-        (req as any).user?.email ||
-        "",
-    )
+    const creatorEmail = String(res.locals.authenticatedEmail || "")
       .trim()
       .toLowerCase();
 
     const creatorName = String(
       res.locals.currentUser?.name ||
-        body.creatorName ||
-        body.sellerName ||
-        (req as any).user?.name ||
         (creatorEmail ? creatorEmail.split("@")[0] : ""),
     ).trim();
 
@@ -324,6 +315,48 @@ const getProductById = async (
     return next(error);
   }
 };
+
+const getMyProducts = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email: unknown = res.locals.authenticatedEmail;
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid seller session is required.",
+      });
+    }
+
+    const parsePositiveInteger = (value: unknown, fallback: number) => {
+      if (value === undefined) return fallback;
+      if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+    };
+    const page = parsePositiveInteger(req.query.page, 1);
+    const limit = parsePositiveInteger(req.query.limit, 100);
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be positive and limit must be between 1 and 100.",
+      });
+    }
+
+    const data = await ProductService.getSellerProducts(
+      email.trim().toLowerCase(),
+      page,
+      limit,
+    );
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getAllProductsForAdmin = async (
   req: Request,
   res: Response,
@@ -396,6 +429,7 @@ export const ProductController = {
   createProduct,
   getAllProducts,
   getProductById,
+  getMyProducts,
   getAllProductsForAdmin,
   updateProductStatus,
 };

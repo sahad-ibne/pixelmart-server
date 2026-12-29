@@ -1,4 +1,3 @@
-import { IUser } from "./user.interface.js";
 import { User } from "./user.model.js";
 
 function serializeProfile(user: {
@@ -58,9 +57,55 @@ const getProfile = async (email: string) => {
   return user ? serializeProfile(user) : null;
 };
 
-const createUser = async (payload: IUser) => {
-  const user = await User.create(payload);
-  return user;
+const createUser = async (sessionUser: {
+  id: string;
+  name: string;
+  email: string;
+  image?: string;
+}) => {
+  const email = sessionUser.email.trim().toLowerCase();
+  try {
+    return await User.findOneAndUpdate(
+      { email },
+      {
+        $setOnInsert: {
+          name: sessionUser.name.trim(),
+          email,
+          image: sessionUser.image || "",
+          role: "Buyer",
+          status: "Active",
+          authUserId: sessionUser.id,
+        },
+      },
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+        runValidators: true,
+      },
+    );
+  } catch (error) {
+    // Handle concurrent upsert race condition on unique email / authUserId indexes
+    const errCode =
+      typeof error === "object" && error !== null && "code" in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    if (errCode === 11000) {
+      const existing = await getUserByEmail(email);
+      if (existing) return existing;
+    }
+    throw error;
+  }
+};
+
+const ensureUser = async (sessionUser: {
+  id: string;
+  name: string;
+  email: string;
+  image?: string;
+}) => {
+  const existingUser = await getUserByEmail(sessionUser.email);
+  return existingUser || createUser(sessionUser);
 };
 
 const updateProfile = async (
@@ -126,5 +171,6 @@ export const UserService = {
   getUserByEmail,
   getProfile,
   createUser,
+  ensureUser,
   updateProfile,
 };

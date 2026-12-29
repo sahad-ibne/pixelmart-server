@@ -5,22 +5,18 @@ import { Product } from "../product/product.model.js";
 import { Review } from "./review.model.js";
 import { ReviewService } from "./review.service.js";
 
-const getBuyerEmail = (req: Request) =>
-  String(
-    (req as any).user?.email ||
-    req.query.buyerEmail ||
-    req.body?.buyerEmail ||
-    req.headers["x-user-email"] ||
-    "",
-  ).trim().toLowerCase();
+const getBuyerEmail = (res: Response) => {
+  const email: unknown = res.locals.authenticatedEmail;
+  return typeof email === "string" ? email.trim().toLowerCase() : "";
+};
 
 const getMyReviews = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = getBuyerEmail(req);
+    const buyerEmail = getBuyerEmail(res);
     if (!buyerEmail) {
       return res.status(400).json({
         success: false,
@@ -130,8 +126,8 @@ const createReview = async (
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = getBuyerEmail(req);
-    const reviewerName = String(req.body?.reviewerName || "").trim();
+    const buyerEmail = getBuyerEmail(res);
+    const reviewerName = String(res.locals.currentUser?.name || "").trim();
     const productId = String(req.body?.productId || "");
     const rating = Number(req.body?.rating);
     const comment = String(req.body?.comment || "").trim();
@@ -230,7 +226,7 @@ const updateReview = async (
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = getBuyerEmail(req);
+    const buyerEmail = getBuyerEmail(res);
     const rating = Number(req.body?.rating);
     const comment = String(req.body?.comment || "").trim();
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -292,7 +288,7 @@ const deleteReview = async (
   next: NextFunction,
 ) => {
   try {
-    const buyerEmail = getBuyerEmail(req);
+    const buyerEmail = getBuyerEmail(res);
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
     if (!mongoose.isValidObjectId(id)) {

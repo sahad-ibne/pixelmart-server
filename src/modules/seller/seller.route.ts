@@ -1,7 +1,6 @@
 import { Router } from "express";
-import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
-import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
-import { requireSeller } from "../../middlewares/requireRole.js";
+import { verifyToken } from "../../middlewares/requireAuthenticatedUser.js";
+import { verifySeller } from "../../middlewares/requireRole.js";
 import { SellerController } from "./seller.controller.js";
 
 const router = Router();
@@ -10,23 +9,20 @@ router.get("/featured", SellerController.getFeaturedCreators);
 router.get("/public/:identifier", SellerController.getPublicProfile);
 router.get(
   "/dashboard",
-  requireAuthenticatedUser,
-  requireActiveUser,
-  requireSeller,
+  verifyToken,
+  verifySeller,
   SellerController.getDashboard,
 );
 router.get(
   "/earnings",
-  requireAuthenticatedUser,
-  requireActiveUser,
-  requireSeller,
+  verifyToken,
+  verifySeller,
   SellerController.getEarnings,
 );
 router.get(
   "/reviews",
-  requireAuthenticatedUser,
-  requireActiveUser,
-  requireSeller,
+  verifyToken,
+  verifySeller,
   SellerController.getReviews,
 );
 

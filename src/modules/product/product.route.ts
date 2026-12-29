@@ -3,9 +3,8 @@ import path from "path";
 import { Router } from "express";
 import multer from "multer";
 import { ProductController } from "./product.controller.js";
-import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
-import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
-import { requireSeller } from "../../middlewares/requireRole.js";
+import { verifyToken } from "../../middlewares/requireAuthenticatedUser.js";
+import { verifyAdmin, verifySeller } from "../../middlewares/requireRole.js";
 
 const router = Router();
 
@@ -36,9 +35,8 @@ const upload = multer({
 
 router.post(
   "/",
-  requireAuthenticatedUser,
-  requireActiveUser,
-  requireSeller,
+  verifyToken,
+  verifySeller,
   upload.fields([
     { name: "thumbnail", maxCount: 1 },
     { name: "previewImages", maxCount: 6 },
@@ -47,8 +45,24 @@ router.post(
   ProductController.createProduct,
 );
 router.get("/", ProductController.getAllProducts);
+router.get(
+  "/mine",
+  verifyToken,
+  verifySeller,
+  ProductController.getMyProducts,
+);
+router.get(
+  "/admin/all",
+  verifyToken,
+  verifyAdmin,
+  ProductController.getAllProductsForAdmin,
+);
+router.patch(
+  "/:id/status",
+  verifyToken,
+  verifyAdmin,
+  ProductController.updateProductStatus,
+);
 router.get("/:id", ProductController.getProductById);
-router.get("/admin/all", ProductController.getAllProductsForAdmin);
-router.patch("/:id/status", ProductController.updateProductStatus);
 
 export const ProductRoutes = router;

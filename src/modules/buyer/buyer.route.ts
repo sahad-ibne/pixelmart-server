@@ -1,31 +1,31 @@
 import { Router } from "express";
 import { BuyerController } from "./buyer.controller.js";
-import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
-import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
+import { verifyToken } from "../../middlewares/requireAuthenticatedUser.js";
+import { verifyBuyer } from "../../middlewares/requireRole.js";
 
 const router = Router();
 router.get(
   "/overview",
-  requireAuthenticatedUser,
-  requireActiveUser,
+  verifyToken,
+  verifyBuyer,
   BuyerController.getOverview,
 );
 router.get(
   "/orders",
-  requireAuthenticatedUser,
-  requireActiveUser,
+  verifyToken,
+  verifyBuyer,
   BuyerController.getOrders,
 );
 router.get(
   "/downloads",
-  requireAuthenticatedUser,
-  requireActiveUser,
+  verifyToken,
+  verifyBuyer,
   BuyerController.getDownloads,
 );
 router.get(
   "/downloads/:productId",
-  requireAuthenticatedUser,
-  requireActiveUser,
+  verifyToken,
+  verifyBuyer,
   BuyerController.downloadProduct,
 );
 

@@ -1,43 +1,37 @@
 import { Request, Response, NextFunction } from "express";
-import mongoose from "mongoose";
+import { User } from "../modules/user/user.model.js";
 
-export const requireActiveUser = async (
-  req: Request,
+export const verifyActiveUser = async (
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const email =
-      res.locals.authenticatedEmail ||
-      (req as any).user?.email ||
-      req.body?.creatorEmail ||
-      req.body?.sellerEmail ||
-      req.body?.buyerEmail ||
-      req.query?.creatorEmail ||
-      req.query?.sellerEmail ||
-      req.query?.buyerEmail ||
-      req.params?.email ||
-      req.headers["x-user-email"];
-
-    if (!email || typeof email !== "string") {
-      return next();
+    const email: unknown = res.locals.authenticatedEmail;
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid Bearer token is required.",
+      });
     }
 
-    const usersCollection = mongoose.connection.db?.collection("users");
-    if (!usersCollection) return next();
-
-    const user = await usersCollection.findOne({
+    const user = await User.findOne({
       email: email.trim().toLowerCase(),
-    });
+    }).lean();
 
-    const isBlocked = Boolean(
-      user &&
-      (user.isBlocked === true ||
-        user.banned === true ||
-        String(user.status || "").toLowerCase() === "blocked"),
-    );
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User account not found.",
+      });
+    }
 
-    if (isBlocked) {
+    const userRecord = user as unknown as Record<string, unknown>;
+    if (
+      userRecord.isBlocked === true ||
+      userRecord.banned === true ||
+      String(user.status || "").toLowerCase() !== "active"
+    ) {
       return res.status(403).json({
         success: false,
         code: "USER_BLOCKED",
@@ -46,6 +40,7 @@ export const requireActiveUser = async (
       });
     }
 
+    res.locals.currentUser = user;
     return next();
   } catch (error) {
     return next(error);

@@ -39,14 +39,9 @@ const getAllProducts = async (query: ProductQueryParams) => {
   const limit = query.limit && query.limit > 0 ? query.limit : 12;
   const skip = (page - 1) * limit;
 
+  filter.status = "Approved";
   if (query.creatorEmail) {
     filter.creatorEmail = query.creatorEmail.trim().toLowerCase();
-    if (query.status && query.status !== "All") {
-      filter.status = query.status;
-    }
-  } else {
-    // Public catalog: only approved products
-    filter.status = "Approved";
   }
 
   if (query.category && query.category !== "All") {
@@ -185,6 +180,29 @@ const getProductById = async (id: string) => {
   };
 };
 
+const getSellerProducts = async (
+  creatorEmail: string,
+  page = 1,
+  limit = 100,
+) => {
+  const filter = { creatorEmail: creatorEmail.trim().toLowerCase() };
+  const skip = (page - 1) * limit;
+  const [products, total] = await Promise.all([
+    Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  return {
+    products,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
 const getAllProductsForAdmin = async (query: {
   status?: string;
   search?: string;
@@ -246,6 +264,7 @@ const updateProductStatus = async (
 export const ProductService = {
   createProduct,
   getAllProducts,
+  getSellerProducts,
   getAllProductsForAdmin,
   updateProductStatus,
   getProductById,

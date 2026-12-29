@@ -1,13 +1,30 @@
 import { UserController } from "./user.controller.js";
 import express from "express";
-import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
+import { verifyToken } from "../../middlewares/requireAuthenticatedUser.js";
+import { verifyActiveUser } from "../../middlewares/requireActiveUser.js";
+import { verifyAdmin } from "../../middlewares/requireRole.js";
 
 const router = express.Router();
 
-router.get("/me", requireAuthenticatedUser, UserController.getMyProfile);
-router.patch("/me", requireAuthenticatedUser, UserController.updateMyProfile);
-router.get("/", UserController.getAllUsers);
-router.get("/email/:email", UserController.getUserByEmail);
-router.post("/", UserController.createUser);
+router.get(
+  "/me",
+  verifyToken,
+  verifyActiveUser,
+  UserController.getMyProfile,
+);
+router.patch(
+  "/me",
+  verifyToken,
+  verifyActiveUser,
+  UserController.updateMyProfile,
+);
+router.get("/", verifyToken, verifyAdmin, UserController.getAllUsers);
+router.get(
+  "/email/:email",
+  verifyToken,
+  verifyActiveUser,
+  UserController.getUserByEmail,
+);
+router.post("/", verifyToken, UserController.createUser);
 
 export const UserRoutes = router;

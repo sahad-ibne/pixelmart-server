@@ -3,7 +3,6 @@ import express, { Application, Request, Response } from "express";
 import cors from "cors";
 import router from "./routes/index.js";
 import globalErrorHandler from "./middlewares/globalErrorHandler.js";
-import { requireActiveUser } from "./middlewares/requireActiveUser.js";
 import { PaymentController } from "./modules/payment/payment.controller.js";
 
 const app: Application = express();
@@ -21,7 +20,7 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-User-Email"],
+    allowedHeaders: ["Content-Type", "Authorization"],
     exposedHeaders: ["Content-Disposition"],
   }),
 );
@@ -34,7 +33,6 @@ app.post(
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use("/api/v1", requireActiveUser);
 
 // Public product thumbnails/previews only (never expose private_uploads)
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));

@@ -1,38 +1,39 @@
 import { Router } from "express";
 import { SellerApplicationController } from "./seller-application.controller.js";
 
-import { requireAuthenticatedUser } from "../../middlewares/requireAuthenticatedUser.js";
-import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
-import { requireAdmin } from "../../middlewares/requireRole.js";
+import { verifyToken } from "../../middlewares/requireAuthenticatedUser.js";
+import { verifyActiveUser } from "../../middlewares/requireActiveUser.js";
+import { verifyAdmin, verifyBuyer } from "../../middlewares/requireRole.js";
 
 const router = Router();
 
 // Logged-in Buyer flows
 router.post(
   "/",
-  requireAuthenticatedUser,
-  requireActiveUser,
+  verifyToken,
+  verifyBuyer,
   SellerApplicationController.submitApplication,
 );
 
 router.get(
   "/me",
-  requireAuthenticatedUser,
+  verifyToken,
+  verifyActiveUser,
   SellerApplicationController.getMyApplication,
 );
 
 // Admin review flows
 router.get(
   "/",
-  requireAuthenticatedUser,
-  requireAdmin,
+  verifyToken,
+  verifyAdmin,
   SellerApplicationController.getAllApplicationsForAdmin,
 );
 
 router.patch(
   "/:id/review",
-  requireAuthenticatedUser,
-  requireAdmin,
+  verifyToken,
+  verifyAdmin,
   SellerApplicationController.reviewApplication,
 );
 
