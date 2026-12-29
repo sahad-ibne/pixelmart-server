@@ -17,6 +17,6 @@ router.use("/buyer", BuyerRoutes);
 router.use("/reviews", ReviewRoutes);
 router.use("/seller-applications", SellerApplicationRoutes);
 router.use("/seller", SellerRoutes);
-router.use("/ai-chat", aiChatRouter);
+router.use("/ai", aiChatRouter);
 
 export default router;

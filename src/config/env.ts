@@ -24,11 +24,10 @@ const getEnvVAlue = (key: string) => {
   return value;
 };
 export const getGeminiKey = () => {
-  const values = {
-    gemini_api_key: getEnvVAlue("GEMINI_API_KEY") as string,
-    gemini_model: getEnvVAlue("GEMINI_AI_MODEL") as string,
+  return {
+    gemini_api_key: getEnvVAlue("GEMINI_API_KEY")?.trim(),
+    gemini_model: getEnvVAlue("GEMINI_AI_MODEL")?.trim(),
   };
-  return values;
 };
 
 export default env;

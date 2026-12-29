@@ -16,3 +16,12 @@ Configure the server with:
   configuration.
 
 The profile document itself is stored in the server's `DATABASE_URL` database.
+
+## AI Shopping Assistant
+
+The public `POST /api/v1/ai/chat` endpoint accepts a JSON body with a
+`message` string and an optional `history` array of `{ role, content }` turns.
+It returns a conversational reply and validated recommendations from approved
+products. Configure `GEMINI_API_KEY` and `GEMINI_AI_MODEL` in the server's
+environment; keep the API key server-side and never add it to the client
+environment.
