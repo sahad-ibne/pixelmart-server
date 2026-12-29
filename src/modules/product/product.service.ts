@@ -58,13 +58,18 @@ const getAllProducts = async (query: ProductQueryParams) => {
   }
 
   if (query.search && query.search.trim()) {
-    const regex = new RegExp(query.search.trim(), "i");
+    const escapedSearch = query.search
+      .trim()
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escapedSearch, "i");
     filter.$or = [
       { title: regex },
       { shortDescription: regex },
       { fullDescription: regex },
       { creatorName: regex },
       { tags: regex },
+      { category: regex },
+      { fileType: regex },
     ];
   }
 

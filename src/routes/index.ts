@@ -7,6 +7,7 @@ import { BuyerRoutes } from "../modules/buyer/buyer.route.js";
 import { ReviewRoutes } from "../modules/review/review.route.js";
 import { SellerApplicationRoutes } from "../modules/seller-application/seller-application.route.js";
 import { SellerRoutes } from "../modules/seller/seller.route.js";
+import { aiChatRouter } from "../modules/aichat/aichat.routes.js";
 const router = Router();
 router.use("/users", UserRoutes);
 router.use("/products", ProductRoutes);
@@ -16,5 +17,6 @@ router.use("/buyer", BuyerRoutes);
 router.use("/reviews", ReviewRoutes);
 router.use("/seller-applications", SellerApplicationRoutes);
 router.use("/seller", SellerRoutes);
+router.use("/ai-chat", aiChatRouter);
 
 export default router;

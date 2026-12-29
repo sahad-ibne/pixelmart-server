@@ -19,4 +19,16 @@ const env: EnvConfig = {
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET as string,
 };
 
+const getEnvVAlue = (key: string) => {
+  const value = process.env[key];
+  return value;
+};
+export const getGeminiKey = () => {
+  const values = {
+    gemini_api_key: getEnvVAlue("GEMINI_API_KEY") as string,
+    gemini_model: getEnvVAlue("GEMINI_AI_MODEL") as string,
+  };
+  return values;
+};
+
 export default env;
