@@ -1,50 +1,80 @@
-# PixelMart Server
+<div align="center">
 
-## Profile API
+# PixelMart — Backend API
 
-`GET /api/v1/users/me` returns the signed-in user's profile, and
-`PATCH /api/v1/users/me` saves profile fields. Both endpoints require a
-Better Auth session token in `Authorization: Bearer <token>`. Profile updates
-cannot change account role or status; seller accounts can also update their
-store name, website, and location.
+**RESTful API powering the PixelMart Digital Assets Marketplace**
 
-Configure the server with:
+[![Node.js](https://img.shields.io/badge/Node.js-Express-0b3b42?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-0b3b42?style=for-the-badge&logo=typescript&logoColor=f59e0b)](https://www.typescriptlang.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-0b3b42?style=for-the-badge&logo=mongodb&logoColor=f59e0b)](https://www.mongodb.com/)
 
-- `BETTER_AUTH_URL`: the client's Better Auth base URL.
-- `BETTER_AUTH_DATABASE_URL`: the MongoDB connection string used by the client
-  Better Auth configuration (`DATABASE_URL`).
-- `BETTER_AUTH_SECRET`: the same secret used by the client Better Auth
-  configuration.
+**Live API Base URL:** `https://your-api-url.onrender.com/api` · **Client App:** `https://your-live-url.vercel.app`
 
-The profile document itself is stored in the server's `DATABASE_URL` database.
+</div>
 
-## Express API authentication and roles
+---
 
-The Next.js Better Auth configuration and this Express server share the same
-Better Auth database and `BETTER_AUTH_SECRET`. Both register Better Auth's
-`bearer()` plugin. The client obtains the current session token and sends it as
-`Authorization: Bearer <session.token>`; the Express `verifyToken` middleware
-passes only that header to `auth.api.getSession`. Better Auth validates the
-session token and expiry against the session store. Express does not decode
-client-supplied identity or role claims.
+## Overview
 
-After session validation, `verifyToken` ensures a server-side profile exists
-for the verified session, creating a default Buyer profile when profile sync
-was missed. Role middleware then checks the stored role and rejects blocked
-accounts. Missing, malformed, invalid, and expired tokens receive HTTP 401;
-authenticated users without the required role or with blocked accounts receive
-HTTP 403. Protected controllers use the verified email for account-scoped reads
-and writes rather than request body, query, or `X-User-Email` values.
+The **PixelMart Server** handles authentication, role-based access control (Buyer / Seller / Admin), product moderation, public & trending listings, wishlist management, seller verification workflows, and checkout/order processing backed by **MongoDB (Mongoose)**.
 
-Use the shared client `authenticatedFetch` helper for browser requests to
-protected Express endpoints. Public catalog and featured-content endpoints do
-not require a token.
+## Key Features
 
-## AI Shopping Assistant
+- **Public & Curated Product Queries:**
+  - Featured products queried dynamically with MongoDB `.limit(6)` filtering `status: "Approved"`.
+  - Trending products ranked by verified sales.
+  - Full search, category, price-range aggregation filtering, and pagination.
+- **Admin Moderation & Role Guards:** Approve/reject seller applications, product listings, and verification requests.
+- **Optional Differentiators:**
+  - **Wishlist:** Embedded `wishlist` array on the User document preventing duplicates.
+  - **Seller Verification:** Submission, admin review (`Approved` / `Rejected`), and verified status flags.
 
-The public `POST /api/v1/ai/chat` endpoint accepts a JSON body with a
-`message` string and an optional `history` array of `{ role, content }` turns.
-It returns a conversational reply and validated recommendations from approved
-products. Configure `GEMINI_API_KEY` and `GEMINI_AI_MODEL` in the server's
-environment; keep the API key server-side and never add it to the client
-environment.
+## Core API Endpoints
+
+| Method   | Endpoint                        | Access | Description                                       |
+| :------- | :------------------------------ | :----- | :------------------------------------------------ |
+| `GET`    | `/api/products`                 | Public | Filter, search, sort & paginate approved products |
+| `GET`    | `/api/products/featured`        | Public | Get 6 approved featured products                  |
+| `GET`    | `/api/products/trending`        | Public | Get top-selling approved products                 |
+| `GET`    | `/api/products/:id`             | Public | Get single product details                        |
+| `POST`   | `/api/products`                 | Seller | Create a new product listing                      |
+| `PATCH`  | `/api/products/:id/status`      | Admin  | Approve or reject a product                       |
+| `POST`   | `/api/wishlist/:productId`      | Buyer  | Add approved product to wishlist (no duplicates)  |
+| `DELETE` | `/api/wishlist/:productId`      | Buyer  | Remove product from wishlist                      |
+| `POST`   | `/api/seller/verify`            | Seller | Submit seller verification info                   |
+| `PATCH`  | `/api/admin/sellers/:id/verify` | Admin  | Approve or reject seller verification             |
+
+## npm Packages Used
+
+| Package      | Purpose                                       |
+| :----------- | :-------------------------------------------- |
+| `express`    | HTTP server, routing, and middleware          |
+| `mongoose`   | MongoDB schemas, indexing, and aggregations   |
+| `typescript` | Static typing                                 |
+| `cors`       | Cross-origin requests from the Next.js client |
+| `dotenv`     | Environment variable management               |
+
+## Environment Variables
+
+Create a `.env` file in the server root:
+
+```env
+PORT=5000
+MONGODB_URI=your_mongodb_connection_string
+CLIENT_URL=[https://your-live-url.vercel.app](https://your-live-url.vercel.app)
+JWT_SECRET=your_secret_key
+```
+
+## Local Setup
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Run in development mode
+npm run dev
+
+# 3. Build for production
+npm run build
+npm start
+```
