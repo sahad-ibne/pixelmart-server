@@ -91,7 +91,13 @@ function isRetryableModelError(error: unknown): boolean {
   const code = getErrorCode(error);
   const msg = error instanceof Error ? error.message.toLowerCase() : "";
 
-  if (status === 404 || status === 429 || status === 500 || status === 503 || status === 504) {
+  if (
+    status === 404 ||
+    status === 429 ||
+    status === 500 ||
+    status === 503 ||
+    status === 504
+  ) {
     return true;
   }
   return (
@@ -164,7 +170,9 @@ aiChatRouter.post("/chat", async (req, res, next) => {
 
   const { gemini_api_key, gemini_model } = getGeminiKey();
   if (!gemini_api_key) {
-    console.error("AI shopping chat is not configured: GEMINI_API_KEY is missing.");
+    console.error(
+      "AI shopping chat is not configured: GEMINI_API_KEY is missing.",
+    );
     return res.status(503).json({
       success: false,
       message:
@@ -174,7 +182,10 @@ aiChatRouter.post("/chat", async (req, res, next) => {
 
   let catalog: CatalogProduct[];
   try {
-    const products = await Product.find({ status: "Approved" })
+    const products = await Product.find({
+      status: "Approved",
+      isArchived: { $ne: true },
+    })
       .select(
         "title category shortDescription regularPrice discountPrice tags thumbnail averageRating salesCount",
       )
@@ -238,7 +249,9 @@ aiChatRouter.post("/chat", async (req, res, next) => {
 
   const ai = new GoogleGenAI({ apiKey: gemini_api_key });
   const modelsToTry = Array.from(
-    new Set([gemini_model, ...FALLBACK_MODELS].filter((m): m is string => Boolean(m))),
+    new Set(
+      [gemini_model, ...FALLBACK_MODELS].filter((m): m is string => Boolean(m)),
+    ),
   );
 
   let lastError: unknown;
@@ -346,8 +359,7 @@ aiChatRouter.post("/chat", async (req, res, next) => {
     ) {
       return res.status(504).json({
         success: false,
-        message:
-          "The AI assistant took too long to respond. Please try again.",
+        message: "The AI assistant took too long to respond. Please try again.",
       });
     }
 

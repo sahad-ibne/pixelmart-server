@@ -29,7 +29,9 @@ const getMyReviews = async (
       paymentStatus: "paid",
       status: "completed",
       isVerified: true,
-    }).sort({ createdAt: -1 }).lean();
+    })
+      .sort({ createdAt: -1 })
+      .lean();
 
     const uniqueProductIds = Array.from(
       new Set(paidOrders.map((order) => String(order.productId))),
@@ -37,15 +39,16 @@ const getMyReviews = async (
     const products = await Product.find({
       _id: { $in: uniqueProductIds },
       status: "Approved",
+      isArchived: { $ne: true },
     }).lean();
     const productMap = new Map(
       products.map((product) => [String(product._id), product]),
     );
 
     const submittedIds = new Set(
-      (
-        await Review.find({ buyerEmail }).select("productId").lean()
-      ).map((review) => String(review.productId)),
+      (await Review.find({ buyerEmail }).select("productId").lean()).map(
+        (review) => String(review.productId),
+      ),
     );
     const eligibleProducts = products
       .filter(
@@ -164,9 +167,9 @@ const createReview = async (
     }
 
     const product = await Product.findById(productId)
-      .select("creatorEmail status")
+      .select("creatorEmail status isArchived")
       .lean();
-    if (!product || product.status !== "Approved") {
+    if (!product || product.status !== "Approved" || product.isArchived) {
       return res.status(404).json({
         success: false,
         message: "Product not found or not available for review.",
@@ -197,7 +200,8 @@ const createReview = async (
     if (existing) {
       return res.status(409).json({
         success: false,
-        message: "You have already reviewed this product. Edit your existing review instead.",
+        message:
+          "You have already reviewed this product. Edit your existing review instead.",
       });
     }
 

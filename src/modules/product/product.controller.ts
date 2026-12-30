@@ -357,6 +357,127 @@ const getMyProducts = async (
   }
 };
 
+const getMyProductById = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email: unknown = res.locals.authenticatedEmail;
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid seller session is required.",
+      });
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const product = await ProductService.getSellerProductById(id, email);
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+    return res.status(200).json({ success: true, data: product });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateMyProduct = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email: unknown = res.locals.authenticatedEmail;
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid seller session is required.",
+      });
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await ProductService.updateSellerProduct(
+      id,
+      email,
+      req.body,
+    );
+    if ("code" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Product updated and submitted for re-approval.",
+      data: result.data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const archiveMyProduct = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email: unknown = res.locals.authenticatedEmail;
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid seller session is required.",
+      });
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await ProductService.archiveSellerProduct(id, email);
+    if ("code" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Product archived.",
+      data: result.data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const restoreMyProduct = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const email: unknown = res.locals.authenticatedEmail;
+    if (typeof email !== "string" || !email.trim()) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid seller session is required.",
+      });
+    }
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await ProductService.restoreSellerProduct(id, email);
+    if ("code" in result) {
+      return res
+        .status(result.code)
+        .json({ success: false, message: result.error });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Product restored and submitted for re-approval.",
+      data: result.data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getAllProductsForAdmin = async (
   req: Request,
   res: Response,
@@ -430,6 +551,10 @@ export const ProductController = {
   getAllProducts,
   getProductById,
   getMyProducts,
+  getMyProductById,
+  updateMyProduct,
+  archiveMyProduct,
+  restoreMyProduct,
   getAllProductsForAdmin,
   updateProductStatus,
 };

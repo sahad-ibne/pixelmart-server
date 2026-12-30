@@ -45,17 +45,36 @@ router.post(
   ProductController.createProduct,
 );
 router.get("/", ProductController.getAllProducts);
+router.get("/mine", verifyToken, verifySeller, ProductController.getMyProducts);
 router.get(
-  "/mine",
+  "/mine/:id",
   verifyToken,
   verifySeller,
-  ProductController.getMyProducts,
+  ProductController.getMyProductById,
 );
 router.get(
   "/admin/all",
   verifyToken,
   verifyAdmin,
   ProductController.getAllProductsForAdmin,
+);
+router.patch(
+  "/:id",
+  verifyToken,
+  verifySeller,
+  ProductController.updateMyProduct,
+);
+router.delete(
+  "/:id",
+  verifyToken,
+  verifySeller,
+  ProductController.archiveMyProduct,
+);
+router.patch(
+  "/:id/restore",
+  verifyToken,
+  verifySeller,
+  ProductController.restoreMyProduct,
 );
 router.patch(
   "/:id/status",

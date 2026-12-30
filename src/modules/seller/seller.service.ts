@@ -86,7 +86,10 @@ interface EarningsResult {
 
 const getDashboard = async (sellerEmail: string) => {
   const [products, salesResults] = await Promise.all([
-    Product.find({ creatorEmail: sellerEmail })
+    Product.find({
+      creatorEmail: sellerEmail,
+      isArchived: { $ne: true },
+    })
       .select(
         "title category regularPrice discountPrice status averageRating createdAt",
       )
@@ -279,7 +282,11 @@ const getFeaturedCreators = async (limit: number) => {
     (seller) => !isBlockedSellerProfile(seller),
   );
   const sellerEmails = activeSellers
-    .map((seller) => String(seller.email || "").trim().toLowerCase())
+    .map((seller) =>
+      String(seller.email || "")
+        .trim()
+        .toLowerCase(),
+    )
     .filter(Boolean);
 
   if (sellerEmails.length === 0) return [];
@@ -292,6 +299,7 @@ const getFeaturedCreators = async (limit: number) => {
       $match: {
         creatorEmail: { $in: sellerEmails },
         status: "Approved",
+        isArchived: { $ne: true },
       },
     },
     {
@@ -310,7 +318,9 @@ const getFeaturedCreators = async (limit: number) => {
 
   return activeSellers
     .map((seller) => {
-      const email = String(seller.email || "").trim().toLowerCase();
+      const email = String(seller.email || "")
+        .trim()
+        .toLowerCase();
       return {
         _id: String(seller._id),
         name: seller.name || email.split("@")[0] || "PixelMart creator",
@@ -394,6 +404,7 @@ const getPublicProfile = async (
   const productFilter = {
     creatorEmail: sellerEmail,
     status: "Approved" as const,
+    isArchived: { $ne: true },
   };
   const [products, total] = await Promise.all([
     Product.find(productFilter)
@@ -409,9 +420,10 @@ const getPublicProfile = async (
 
   return {
     seller: {
-      _id: user && String(user.role || "").toLowerCase() === "seller"
-        ? String(user._id)
-        : normalizedIdentifier,
+      _id:
+        user && String(user.role || "").toLowerCase() === "seller"
+          ? String(user._id)
+          : normalizedIdentifier,
       name:
         user && String(user.role || "").toLowerCase() === "seller"
           ? user.name

@@ -14,6 +14,9 @@ export interface IProduct {
   fileType: string;
   fileSize: number;
   status: ProductStatus;
+  rejectionReason?: string;
+  isArchived?: boolean;
+  archivedAt?: Date | null;
   averageRating?: number;
   ratingCount?: number;
   salesCount?: number;

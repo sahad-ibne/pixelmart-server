@@ -150,7 +150,8 @@ const getAdminPayments = async (
           ? "failed"
           : "pending",
       validationDate:
-        order.validatedAt || (order.isVerified ? order.updatedAt || null : null),
+        order.validatedAt ||
+        (order.isVerified ? order.updatedAt || null : null),
       validationDateSource: order.validatedAt
         ? "stripe_event"
         : order.isVerified && order.updatedAt
@@ -209,6 +210,7 @@ const createCheckoutSession = async (
     const products = await Product.find({
       _id: { $in: productIds },
       status: "Approved",
+      isArchived: { $ne: true },
     }).select("+fileStorageKey");
 
     if (products.length !== productIds.length) {
@@ -219,10 +221,9 @@ const createCheckoutSession = async (
     }
 
     const lineItems = products.map((product) => {
-      const absoluteThumbnail =
-        product.thumbnail?.startsWith("http")
-          ? product.thumbnail
-          : `${process.env.SERVER_URL?.replace(/\/$/, "") || "http://localhost:5000"}${product.thumbnail?.startsWith("/") ? product.thumbnail : `/${product.thumbnail}`}`;
+      const absoluteThumbnail = product.thumbnail?.startsWith("http")
+        ? product.thumbnail
+        : `${process.env.SERVER_URL?.replace(/\/$/, "") || "http://localhost:5000"}${product.thumbnail?.startsWith("/") ? product.thumbnail : `/${product.thumbnail}`}`;
       const effectivePrice =
         typeof product.discountPrice === "number" &&
         product.discountPrice >= 0 &&
@@ -254,8 +255,8 @@ const createCheckoutSession = async (
       mode: "payment",
       customer_email: buyerEmail,
       line_items: lineItems,
-      success_url: `${clientUrl}/dashboard/buyer/orders?success=true&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${clientUrl}/checkout?canceled=true`,
+      success_url: `${clientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${clientUrl}/payment/cancel`,
       metadata: {
         buyerEmail,
         productIds: productIds.join(","),
@@ -344,9 +345,9 @@ const verifyCheckoutSession = async (
     }
 
     const session = await getStripe().checkout.sessions.retrieve(sessionId);
-    const sessionBuyerEmail = String(
-      session.metadata?.buyerEmail || "",
-    ).trim().toLowerCase();
+    const sessionBuyerEmail = String(session.metadata?.buyerEmail || "")
+      .trim()
+      .toLowerCase();
     if (sessionBuyerEmail !== buyerEmail) {
       return res.status(403).json({
         success: false,
