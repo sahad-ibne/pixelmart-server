@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-0b3b42?style=for-the-badge&logo=typescript&logoColor=f59e0b)](https://www.typescriptlang.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-0b3b42?style=for-the-badge&logo=mongodb&logoColor=f59e0b)](https://www.mongodb.com/)
 
-**Live API Base URL:** `https://your-api-url.onrender.com/api` · **Client App:** `https://your-live-url.vercel.app`
+**Live API Base URL:** `https://pixelmart-server-self-three.vercel.app/api/v1` · **Client App:** `https://pixelmart-client-mu.vercel.app`
 
 </div>
 
