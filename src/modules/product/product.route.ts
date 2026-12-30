@@ -1,18 +1,31 @@
 import fs from "fs";
 import path from "path";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { ProductController } from "./product.controller.js";
 import { verifyToken } from "../../middlewares/requireAuthenticatedUser.js";
 import { verifyAdmin, verifySeller } from "../../middlewares/requireRole.js";
 
 const router = Router();
+const isVercel = process.env.VERCEL === "1";
 
 const privateDir = path.join(process.cwd(), "private_uploads", "products");
-fs.mkdirSync(privateDir, { recursive: true });
-
 const publicUploadsDir = path.join(process.cwd(), "uploads", "products");
-fs.mkdirSync(publicUploadsDir, { recursive: true });
+
+if (!isVercel) {
+  fs.mkdirSync(privateDir, { recursive: true });
+  fs.mkdirSync(publicUploadsDir, { recursive: true });
+}
+
+const requirePersistentStorage: RequestHandler = (_req, res, next) => {
+  if (isVercel) {
+    return res.status(503).json({
+      success: false,
+      message: "Product uploads require persistent file storage.",
+    });
+  }
+  return next();
+};
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -37,6 +50,7 @@ router.post(
   "/",
   verifyToken,
   verifySeller,
+  requirePersistentStorage,
   upload.fields([
     { name: "thumbnail", maxCount: 1 },
     { name: "previewImages", maxCount: 6 },
